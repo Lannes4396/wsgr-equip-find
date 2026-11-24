@@ -25,6 +25,9 @@ export const useSessionStore = defineStore('session', () => {
   const selected = ref<number | null>(null)
   const assetsLoaded = ref(false)
 
+  const history = ref<{ pageId: string; boxes: EditBox[] }[]>([])
+  const future = ref<{ pageId: string; boxes: EditBox[] }[]>([])
+
   const active = computed(() => pages.value.find((p) => p.id === activeId.value) ?? null)
   const file = computed(() => active.value?.file ?? null)
   const boxes = computed(() => active.value?.boxes ?? [])
@@ -76,6 +79,7 @@ export const useSessionStore = defineStore('session', () => {
       }))
 
       if (rect) {
+        snapshot()
         page.boxes = mergeBatch(page.boxes, incoming, rect)
       } else {
         page.boxes = incoming
@@ -95,6 +99,46 @@ export const useSessionStore = defineStore('session', () => {
     await run(page.file, rect)
   }
 
+  function cloneBoxes(boxes: EditBox[]): EditBox[] {
+    return boxes.map((b) => ({
+      ...b,
+      box: { ...b.box },
+      cell: b.cell ? { ...b.cell, top5: b.cell.top5.map((c) => ({ ...c })) } : null,
+    }))
+  }
+
+  function snapshot(): void {
+    const page = active.value
+    if (!page) return
+    history.value.push({ pageId: page.id, boxes: cloneBoxes(page.boxes) })
+    if (history.value.length > 60) history.value.shift()
+    future.value = []
+  }
+
+  function undo(): void {
+    const last = history.value.pop()
+    if (!last) return
+    const page = pages.value.find((p) => p.id === last.pageId)
+    if (!page) return
+    future.value.push({ pageId: page.id, boxes: cloneBoxes(page.boxes) })
+    page.boxes = last.boxes
+    activeId.value = page.id
+    if (!page.boxes.some((b) => b.id === selected.value)) selected.value = null
+  }
+
+  function redo(): void {
+    const next = future.value.pop()
+    if (!next) return
+    const page = pages.value.find((p) => p.id === next.pageId)
+    if (!page) return
+    history.value.push({ pageId: page.id, boxes: cloneBoxes(page.boxes) })
+    page.boxes = next.boxes
+    activeId.value = page.id
+  }
+
+  const canUndo = computed(() => history.value.length > 0)
+  const canRedo = computed(() => future.value.length > 0)
+
   function setBox(id: number, patch: Partial<Box>): void {
     const item = active.value?.boxes.find((b) => b.id === id)
     if (item) item.box = { ...item.box, ...patch }
@@ -102,25 +146,34 @@ export const useSessionStore = defineStore('session', () => {
 
   function setCls(id: number, cls: number): void {
     const item = active.value?.boxes.find((b) => b.id === id)
-    if (item) item.box = { ...item.box, cls }
+    if (!item || item.box.cls === cls) return
+    snapshot()
+    item.box = { ...item.box, cls }
   }
 
   function addBox(box: Box): number {
     const page = active.value
     const id = nextBox++
-    if (page) page.boxes = [...page.boxes, { id, box, cell: null }]
+    if (page) {
+      snapshot()
+      page.boxes = [...page.boxes, { id, box, cell: null }]
+    }
     return id
   }
 
   function removeBox(id: number): void {
     const page = active.value
-    if (page) page.boxes = page.boxes.filter((b) => b.id !== id)
+    if (!page || !page.boxes.some((b) => b.id === id)) return
+    snapshot()
+    page.boxes = page.boxes.filter((b) => b.id !== id)
+    if (selected.value === id) selected.value = null
   }
 
   function setEquip(id: number, index: number): void {
     const rec = model.equip.find((e) => e.index === index)
     const item = active.value?.boxes.find((b) => b.id === id)
-    if (!rec || !item) return
+    if (!rec || !item || item.cell?.index === index) return
+    snapshot()
     item.cell = {
       index: rec.index,
       row: rec.row,
@@ -146,6 +199,11 @@ export const useSessionStore = defineStore('session', () => {
     width,
     height,
     selected,
+    canUndo,
+    canRedo,
+    snapshot,
+    undo,
+    redo,
     run,
     rerun,
     setBox,

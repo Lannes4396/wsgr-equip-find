@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@theme {
+  --color-bg: #08090c;
+  --color-panel: #0e1116;
+  --color-panel-2: #151a21;
+  --color-line: #1e242d;
+  --color-line-2: #2b333f;
+  --color-fg: #e7ebf1;
+  --color-fg-2: #a5aebc;
+  --color-fg-3: #6c7686;
+  --color-accent: #7cc4ff;
+  --color-accent-2: #3ea6e8;
+  --color-cls0: #7cc4ff;
+  --color-cls1: #93a0b4;
+  --color-cls2: #c1a0ff;
+  --color-ok: #63e6b0;
+  --color-warn: #ffc773;
+  --color-danger: #ff7d76;
+
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', ui-monospace, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg text-fg antialiased;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    overflow: hidden;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-accent) 35%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-2) transparent;
+  }
+
+  input[type='range'] {
+    accent-color: var(--color-accent);
+  }
+}
+
+@utility stage-grid {
+  background-color: var(--color-bg);
+  background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.055) 1px, transparent 0);
+  background-size: 18px 18px;
+}
+
+@utility hairline {
+  border-color: var(--color-line);
+}
