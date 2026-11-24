@@ -1,0 +1,28 @@
+{
+  "name": "wsgrequip-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "sync": "node scripts/sync-assets.mjs",
+    "publish": "node scripts/publish-assets.mjs"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "onnxruntime-web": "^1.31.1",
+    "pinia": "^4.1.0",
+    "vue": "^3.5.46",
+    "vue-router": "^5.5.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
+    "aws4fetch": "^1.0.20",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1",
+    "vue-tsc": "^3.3.14"
+  }
+}

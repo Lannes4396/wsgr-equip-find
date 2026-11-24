@@ -1,0 +1,13 @@
+{
+  "models": "D:/code/wsgre/out",
+  "modelFiles": {
+    "detect": "detect.onnx",
+    "classify": "classify.onnx",
+    "library": "embedded.bin",
+    "equip": "equip.json"
+  },
+  "ortWasm": "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+  "icons": "resources/equip_large",
+  "iconPrefix": "equip_large_",
+  "output": "public/assets"
+}
