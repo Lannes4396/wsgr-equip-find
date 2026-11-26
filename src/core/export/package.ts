@@ -1,6 +1,6 @@
 import type { Box, EditBox } from '../types'
 import { labelLines } from './labels'
-import { selfCheck } from './selfcheck'
+import { checkClass, checkDetect } from './selfcheck'
 import { buildCellsGt, type EquipTableMeta, type GtCell } from './testset'
 
 export interface CropRect {
@@ -15,15 +15,19 @@ export interface CropSource {
   crop(rect: CropRect): Promise<Uint8Array>
 }
 
-export interface TestsetInput {
+export interface PageInput {
   pageFile: string
   width: number
   height: number
   boxes: EditBox[]
   pageBytes: Uint8Array
   crops: CropSource
+}
+
+export interface TestsetInput {
+  pages: PageInput[]
   library: EquipTableMeta
-  rowOfIndex: Map<number, number>
+  indexes: Set<number>
   classes: number
 }
 
@@ -41,57 +45,58 @@ export function cropRect(box: Box, width: number, height: number): CropRect | nu
   return { x0, y0, w: x1 - x0, h: y1 - y0 }
 }
 
-/** 生成测试集压缩包条目；检查不通过时返回空 files 与全部问题。 */
-export async function buildTestset(
+function checkPages(pages: PageInput[]) {
+  return pages.map((p) => ({
+    stem: stemOf(p.pageFile),
+    width: p.width,
+    height: p.height,
+    boxes: p.boxes.map((b) => ({
+      box: b.box,
+      cls: b.box.cls,
+      index: b.cell?.index ?? null,
+    })),
+  }))
+}
+
+/**
+ * 一份数据集：原图与 labels 训练检测模型，装备格抠图与 cells_gt.json 训练匹配模型，
+ * 两者来自同一次标注，放进同一个包。
+ */
+export async function buildDataset(
   input: TestsetInput,
 ): Promise<{ files: Record<string, Uint8Array>; problems: string[] }> {
-  const { pageFile, width, height, boxes, pageBytes, crops, library, rowOfIndex, classes } = input
-  const stem = stemOf(pageFile)
-
-  const problems = selfCheck(
-    [
-      {
-        stem,
-        width,
-        height,
-        boxes: boxes.map((b) => ({
-          box: b.box,
-          cls: b.box.cls,
-          index: b.cell?.index ?? null,
-          row: b.cell?.row ?? null,
-        })),
-      },
-    ],
-    rowOfIndex,
-    classes,
-  )
+  const { pages, library, indexes, classes } = input
+  const checked = checkPages(pages)
+  const problems = [...checkDetect(checked, classes), ...checkClass(checked, indexes)]
   if (problems.length) return { files: {}, problems }
 
   const encoder = new TextEncoder()
   const files: Record<string, Uint8Array> = {}
-  files[`pages/${pageFile}`] = pageBytes
-  files[`labels/${stem}.txt`] = encoder.encode(
-    labelLines(
-      boxes.map((b) => ({ box: b.box, cls: b.box.cls })),
-      width,
-      height,
-    ),
-  )
-
   const gt: GtCell[] = []
-  for (const item of boxes) {
-    if (item.box.cls !== 0 || !item.cell) continue
-    const rect = cropRect(item.box, width, height)
-    if (!rect) continue
-    const crop = `cells/${stem}/${String(gt.length).padStart(2, '0')}.png`
-    files[crop] = await crops.crop(rect)
-    gt.push({
-      crop,
-      page: pageFile,
-      index: item.cell.index,
-      row: item.cell.row,
-      name: item.cell.name,
-    })
+
+  for (const page of pages) {
+    const stem = stemOf(page.pageFile)
+    files[`pages/${page.pageFile}`] = page.pageBytes
+    files[`labels/${stem}.txt`] = encoder.encode(
+      labelLines(
+        page.boxes.map((b) => ({ box: b.box, cls: b.box.cls })),
+        page.width,
+        page.height,
+      ),
+    )
+    for (const item of page.boxes) {
+      if (item.box.cls !== 0 || !item.cell) continue
+      const rect = cropRect(item.box, page.width, page.height)
+      if (!rect) continue
+      const crop = `cells/${stem}/${String(gt.length).padStart(2, '0')}.png`
+      files[crop] = await page.crops.crop(rect)
+      gt.push({
+        crop,
+        page: page.pageFile,
+        index: item.cell.index,
+        name: item.cell.name,
+      })
+    }
   }
 
   files['cells_gt.json'] = encoder.encode(buildCellsGt(gt, library))

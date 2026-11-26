@@ -4,7 +4,6 @@ export interface GtCell {
   crop: string
   page: string
   index: number
-  row: number
   name: string
 }
 
@@ -25,7 +24,7 @@ export function buildCellsGt(cells: GtCell[], equip: EquipTableMeta): string {
     {
       version: 1,
       created: isoNow(),
-      note: '网页导出；index 为图鉴 id，row 为检索库行号',
+      note: '网页导出；index 为图鉴 id，name 为装备名',
       equip_table: { path: equip.path, sha: equip.sha, classes: equip.classes },
       records: cells,
     },

@@ -43,54 +43,52 @@ describe('labelLines', () => {
 })
 
 describe('selfCheck', () => {
-  const rows = new Map([
-    [5, 0],
-    [9, 1],
-  ])
+  const indexes = new Set([5, 9])
 
-  const page = (boxes: { cls: number; index: number | null; row: number | null; box?: Box }[]) => [
+  const page = (boxes: { cls: number; index: number | null; box?: Box }[]) => [
     {
       stem: 'a',
       width: 100,
       height: 100,
-      boxes: boxes.map((b) => ({ box: b.box ?? box(0, 0, 10, 10), cls: b.cls, index: b.index, row: b.row })),
+      boxes: boxes.map((b) => ({ box: b.box ?? box(0, 0, 10, 10), cls: b.cls, index: b.index })),
     },
   ]
 
   it('三类框都合规时无错误', () => {
     const errs = selfCheck(
       page([
-        { cls: 0, index: 5, row: 0 },
-        { cls: 1, index: null, row: null },
-        { cls: 2, index: null, row: null },
+        { cls: 0, index: 5 },
+        { cls: 1, index: null },
+        { cls: 2, index: null },
       ]),
-      rows,
+      indexes,
       3,
     )
     expect(errs).toEqual([])
   })
 
   it('类别越界时报错', () => {
-    const errs = selfCheck(page([{ cls: 3, index: null, row: null }]), rows, 3)
+    const errs = selfCheck(page([{ cls: 3, index: null }]), indexes, 3)
     expect(errs[0]).toMatch(/类别非法/)
   })
 
   it('装备格没指定装备时报错', () => {
-    const errs = selfCheck(page([{ cls: 0, index: null, row: null }]), rows, 3)
+    const errs = selfCheck(page([{ cls: 0, index: null }]), indexes, 3)
     expect(errs[0]).toMatch(/还没指定装备/)
   })
 
-  it('行号与库不一致时报错', () => {
-    const errs = selfCheck(page([{ cls: 0, index: 5, row: 7 }]), rows, 3)
-    expect(errs[0]).toMatch(/行号与库不一致/)
+  it('装备不在库里时报错', () => {
+    const errs = selfCheck(page([{ cls: 0, index: 7 }]), indexes, 3)
+    expect(errs[0]).toMatch(/装备不在库里/)
   })
 
   it('框太小时报错', () => {
     const errs = selfCheck(
-      page([{ cls: 1, index: null, row: null, box: box(0, 0, 2, 2) }]),
-      rows,
+      page([{ cls: 1, index: null, box: box(0, 0, 2, 2) }]),
+      indexes,
       3,
     )
     expect(errs[0]).toMatch(/框太小/)
   })
 })
+
