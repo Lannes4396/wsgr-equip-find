@@ -33,6 +33,7 @@ const CONTENT_TYPES = {
   '.bin': 'application/octet-stream',
   '.json': 'application/json',
   '.png': 'image/png',
+  '.webp': 'image/webp',
 }
 
 async function put(key, body, { contentType, cacheControl }) {
@@ -51,6 +52,27 @@ for (const entry of Object.values(manifest.files)) {
     contentType: CONTENT_TYPES[ext] || 'application/octet-stream',
     cacheControl: 'public, max-age=31536000, immutable',
   })
+}
+
+if (manifest.icons) {
+  const { readdir } = await import('node:fs/promises')
+  const dir = manifest.icons.dir
+  const iconType = CONTENT_TYPES[`.${manifest.icons.ext ?? 'png'}`] || 'application/octet-stream'
+  const names = await readdir(join(outDir, dir))
+  let done = 0
+  const batch = 8
+  for (let i = 0; i < names.length; i += batch) {
+    await Promise.all(
+      names.slice(i, i + batch).map(async (name) => {
+        await put(`${dir}/${name}`, await readFile(join(outDir, dir, name)), {
+          contentType: iconType,
+          cacheControl: 'public, max-age=31536000, immutable',
+        })
+      }),
+    )
+    done += Math.min(batch, names.length - i)
+    if (done % 200 === 0 || done === names.length) console.log(`icons ${done}/${names.length}`)
+  }
 }
 
 await put('manifest.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`), {

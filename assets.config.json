@@ -1,13 +1,16 @@
 {
-  "models": "D:/code/wsgre/out",
+  "models": "resources/models",
   "modelFiles": {
     "detect": "detect.onnx",
     "classify": "classify.onnx",
-    "library": "embedded.bin",
-    "equip": "equip.json"
+    "library": "embedded.bin"
   },
+  "equip": "resources/equip.json",
   "ortWasm": "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
   "icons": "resources/equip_large",
   "iconPrefix": "equip_large_",
+  "textures": "resources/textures",
+  "plateSize": 126,
+  "iconSize": 120,
   "output": "public/assets"
 }
