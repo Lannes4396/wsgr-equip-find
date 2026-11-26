@@ -62,6 +62,8 @@ export interface PageModel {
   height: number
   boxes: EditBox[]
   batches: Batch[]
+  /** 标注页的阶段：detect 只改框，classify 只核对装备 */
+  phase: 'detect' | 'classify'
 }
 
 export interface Hit {

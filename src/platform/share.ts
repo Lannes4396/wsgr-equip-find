@@ -3,8 +3,8 @@ import type { Box } from '@/core/types'
 export interface ShareRow {
   box: Box
   name: string
-  /** 号位序号，从 0 起；同一号位的条目在清单里排成一节。 */
-  slot: number
+  /** 属于哪艘船，如「舰队1 · 舰船2」「舰船3」；同一节里连续写，标题只在换节时画一次。 */
+  section?: string
 }
 
 export type ShareItem = { row: ShareRow; index: number; section: boolean }
@@ -33,21 +33,20 @@ export function panelWidthFor(names: string[], cols: number, measure: (text: str
   return Math.min(PANEL_MAX_W, Math.max(PANEL_W, needed))
 }
 
-/** 清单排布：条数多时分两列，两列条数尽量相等；多个号位时每节先写一行「N 号位」。 */
+/** 清单排布：条数多时分两列，两列条数尽量相等；每换一艘船先写一行节标题。 */
 export function shareLayout(rows: ShareRow[]): ShareLayout {
   const cols = rows.length > 22 ? 2 : 1
-  const multiSlot = new Set(rows.map((row) => row.slot)).size > 1
   const items: ShareItem[] = rows.map((row, index) => ({
     row,
     index,
-    section: multiSlot && (index === 0 || rows[index - 1].slot !== row.slot),
+    section: Boolean(row.section) && row.section !== rows[index - 1]?.section,
   }))
 
   const columns: ShareItem[][] = Array.from({ length: cols }, () => [])
   const perCol = Math.ceil(items.length / cols)
   items.forEach((item, i) => {
     const column = columns[Math.floor(i / perCol)]
-    if (!column.length) item.section = multiSlot
+    if (!column.length) item.section = Boolean(item.row.section)
     column.push(item)
   })
 
@@ -174,7 +173,7 @@ export async function renderShare(bitmap: ImageBitmap, rows: ShareRow[]): Promis
         g.fillStyle = '#5f6b7a'
         g.font = "600 12px 'Segoe UI', system-ui, sans-serif"
         g.textBaseline = 'alphabetic'
-        g.fillText(`${item.row.slot + 1} 号位`, x, cursor + 12)
+        g.fillText(item.row.section ?? '', x, cursor + 12)
         cursor += SECTION_H
       }
       drawRow(g, x, cursor, item.index, item.row.name, colW)

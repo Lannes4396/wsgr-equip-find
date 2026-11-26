@@ -61,8 +61,8 @@ export const useSessionStore = defineStore('session', () => {
   const selected = ref<number | null>(null)
   const assetsLoaded = ref(false)
 
-  const history = ref<{ pageId: string; boxes: EditBox[] }[]>([])
-  const future = ref<{ pageId: string; boxes: EditBox[] }[]>([])
+  const history = ref<{ pageId: string; boxes: EditBox[]; phase: PageModel['phase'] }[]>([])
+  const future = ref<{ pageId: string; boxes: EditBox[]; phase: PageModel['phase'] }[]>([])
 
   const active = computed(() => pages.value.find((p) => p.id === activeId.value) ?? null)
   const file = computed(() => active.value?.file ?? null)
@@ -102,6 +102,7 @@ let persistedOnce = false
         height: p.height,
         boxes: JSON.parse(JSON.stringify(p.boxes)),
         batches: JSON.parse(JSON.stringify(p.batches)),
+        phase: p.phase,
       })),
     )
     saveError.value = ok ? null : '改动没能存进这台设备，刷新会丢；先导出测试集保存下来'
@@ -127,6 +128,7 @@ let persistedOnce = false
         height: s.height,
         boxes: s.boxes.map((b) => ({ ...b, box: { ...b.box } })),
         batches: s.batches,
+        phase: s.phase === 'classify' ? 'classify' : 'detect',
       })
     }
     if (broken) {
@@ -217,6 +219,7 @@ let persistedOnce = false
           height: h,
           boxes: [],
           batches: [],
+          phase: 'detect',
         }
         pages.value.push(page)
         activate(page)
@@ -233,7 +236,7 @@ let persistedOnce = false
   /** 对当前页跑检测，不出候选；rect 非空时只检测该矩形 */
   async function detect(rect: Box | null = null): Promise<number> {
     const page = pageOf()
-    if (!page || running.value) return 0
+    if (!page || page.phase === 'classify' || running.value) return 0
     running.value = true
     progress.value = null
     cancelled = false
@@ -269,6 +272,7 @@ let persistedOnce = false
         selected.value = null
       }
       sortPage(page)
+      page.phase = 'detect'
       stage.value = 'done'
       return incoming.length
     } catch (e) {
@@ -312,6 +316,7 @@ let persistedOnce = false
         const live = page.boxes.find((b) => b.id === target.id)
         if (live && (live.box.cls === 0 || live.box.cls === 1)) live.cell = cell
       })
+      page.phase = 'classify'
       stage.value = 'done'
       return targets.length
     } catch (e) {
@@ -356,7 +361,7 @@ let persistedOnce = false
         page = null
       }
       if (!page || page.file !== file) {
-        page = { id: `p${nextPage++}`, file, width: w, height: h, boxes: [], batches: [] }
+        page = { id: `p${nextPage++}`, file, width: w, height: h, boxes: [], batches: [], phase: 'detect' }
         pages.value.push(page)
         activeId.value = page.id
         if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
@@ -412,12 +417,14 @@ let persistedOnce = false
   function snapshot(): void {
     const page = pageOf()
     if (!page) return
-    history.value.push({ pageId: page.id, boxes: cloneBoxes(page.boxes) })
+    history.value.push({ pageId: page.id, boxes: cloneBoxes(page.boxes), phase: page.phase })
     if (history.value.length > 60) history.value.shift()
     future.value = []
   }
 
-  function takeLast(stack: { pageId: string; boxes: EditBox[] }[]): { pageId: string; boxes: EditBox[] } | undefined {
+  type Step = { pageId: string; boxes: EditBox[]; phase: PageModel['phase'] }
+
+  function takeLast(stack: Step[]): Step | undefined {
     for (let i = stack.length - 1; i >= 0; i -= 1) {
       if (stack[i].pageId === activeId.value) return stack.splice(i, 1)[0]
     }
@@ -429,8 +436,9 @@ let persistedOnce = false
     if (!last) return
     const page = pages.value.find((p) => p.id === last.pageId)
     if (!page) return
-    future.value.push({ pageId: page.id, boxes: cloneBoxes(page.boxes) })
+    future.value.push({ pageId: page.id, boxes: cloneBoxes(page.boxes), phase: page.phase })
     page.boxes = last.boxes
+    page.phase = last.phase
     if (!page.boxes.some((b) => b.id === selected.value)) selected.value = null
   }
 
@@ -439,8 +447,9 @@ let persistedOnce = false
     if (!next) return
     const page = pages.value.find((p) => p.id === next.pageId)
     if (!page) return
-    history.value.push({ pageId: page.id, boxes: cloneBoxes(page.boxes) })
+    history.value.push({ pageId: page.id, boxes: cloneBoxes(page.boxes), phase: page.phase })
     page.boxes = next.boxes
+    page.phase = next.phase
   }
 
   const canUndo = computed(() => history.value.some((h) => h.pageId === activeId.value))
@@ -451,27 +460,34 @@ let persistedOnce = false
   }
 
   /**
-   * 标注页是先定框、再给装备格预标的顺序：框的位置或类别一变，之前那轮预标就不再对应这些框，
-   * 作废后由维护者重新点「预标装备」。
+   * 标注页是两个阶段：先定框，再核对装备。进入分类阶段后框锁死，只能通过下面这个函数退回检测，
+   * 退回时这一轮的预标结果作废。
    */
   function dropCells(page: PageModel): void {
     for (const b of page.boxes) if (b.cell) b.cell = null
   }
 
+  function backToDetect(): void {
+    const page = pageOf()
+    if (!page || page.phase === 'detect') return
+    snapshot()
+    dropCells(page)
+    page.phase = 'detect'
+  }
+
   function setBox(id: number, patch: Partial<Box>): void {
+    const page = pageOf()
+    if (!page || page.phase === 'classify') return
     const item = find(id)
     if (!item) return
-    const page = pageOf()
-    if (page) dropCells(page)
     item.box = { ...item.box, ...patch }
   }
 
   function setCls(id: number, cls: number): void {
     const item = find(id)
     const page = pageOf()
-    if (!item || !page || item.box.cls === cls) return
+    if (!item || !page || page.phase === 'classify' || item.box.cls === cls) return
     snapshot()
-    dropCells(page)
     item.box = { ...item.box, cls }
     item.pinned = true
     item.hidden = false
@@ -480,21 +496,18 @@ let persistedOnce = false
 
   function addBox(box: Box): number {
     const page = pageOf()
+    if (!page || page.phase === 'classify') return -1
     const id = nextBox++
-    if (page) {
-      snapshot()
-      dropCells(page)
-      page.boxes = [...page.boxes, { id, box, cell: null, hidden: false, pinned: true }]
-      sortPage(page)
-    }
+    snapshot()
+    page.boxes = [...page.boxes, { id, box, cell: null, hidden: false, pinned: true }]
+    sortPage(page)
     return id
   }
 
   function removeBox(id: number): void {
     const page = pageOf()
-    if (!page || !page.boxes.some((b) => b.id === id)) return
+    if (!page || page.phase === 'classify' || !page.boxes.some((b) => b.id === id)) return
     snapshot()
-    dropCells(page)
     page.boxes = page.boxes.filter((b) => b.id !== id)
     if (selected.value === id) selected.value = null
   }
@@ -632,6 +645,7 @@ let persistedOnce = false
     open,
     detect,
     classify,
+    backToDetect,
     setBox,
     setCls,
     addBox,

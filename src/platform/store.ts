@@ -13,6 +13,7 @@ export interface StoredPage {
   height: number
   boxes: EditBox[]
   batches: Batch[]
+  phase?: 'detect' | 'classify'
 }
 
 function openDb(): Promise<IDBDatabase | null> {

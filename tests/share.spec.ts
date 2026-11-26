@@ -10,7 +10,7 @@ function row(index: number, section?: string): ShareRow {
 }
 
 const flat = (layout: ReturnType<typeof shareLayout>) =>
-  layout.columns.map((col) => col.map((item) => (item.kind === 'section' ? item.text : item.index)))
+  layout.columns.map((col) => col.map((item) => item.index))
 
 describe('shareLayout', () => {
   it('条数少时单列', () => {
@@ -28,38 +28,30 @@ describe('shareLayout', () => {
     expect(layout.height).toBe(15 * 30)
   })
 
-  it('两块面板且条数少时单列，小节标题就地插入', () => {
-    const rows = [row(0, '面板 1'), row(1, '面板 1'), row(2, '面板 1'), row(3, '面板 2'), row(4, '面板 2')]
-    const layout = shareLayout(rows)
-    expect(layout.cols).toBe(1)
-    expect(flat(layout)).toEqual([['面板 1', 0, 1, 2, '面板 2', 3, 4]])
-    expect(layout.height).toBe(5 * 30 + 2 * 26)
-  })
-
-  it('只有一个分节名时按普通列表处理', () => {
-    const layout = shareLayout([row(0, '面板 1'), row(1, '面板 1')])
-    expect(layout.cols).toBe(1)
-    expect(layout.columns[0].every((item) => item.kind === 'row')).toBe(true)
-  })
-
-  it('条数多时双列序号不缺不重', () => {
+  it('双列时序号不缺不重', () => {
     const layout = shareLayout(Array.from({ length: 24 }, (_, i) => row(i)))
-    const indexes = layout.columns.flatMap((col) => col.map((item) => (item.kind === 'row' ? item.index : -1)))
-    expect(indexes.sort((a, b) => a - b)).toEqual(Array.from({ length: 24 }, (_, i) => i))
+    expect(flat(layout).flat().sort((a, b) => a - b)).toEqual(Array.from({ length: 24 }, (_, i) => i))
   })
 
-  it('两列各按整节分配，不把一节切开', () => {
-    const rows = [
-      ...Array.from({ length: 20 }, (_, i) => row(i, '面板 1')),
-      ...Array.from({ length: 8 }, (_, i) => row(20 + i, '面板 2')),
-    ]
+  it('只有一艘船时不写节标题', () => {
+    const layout = shareLayout(Array.from({ length: 6 }, (_, i) => row(i)))
+    expect(layout.columns[0].some((item) => item.section)).toBe(false)
+    expect(layout.height).toBe(6 * 30)
+  })
+
+  it('每换一艘船先写一行节标题', () => {
+    const rows = [row(0, '舰船1'), row(1, '舰船1'), row(2, '舰船2'), row(3, '舰船2')]
     const layout = shareLayout(rows)
-    expect(layout.cols).toBe(2)
-    expect(flat(layout)).toEqual([
-      ['面板 1', ...Array.from({ length: 20 }, (_, i) => i)],
-      ['面板 2', ...Array.from({ length: 8 }, (_, i) => 20 + i)],
-    ])
-    expect(layout.height).toBe(26 + 20 * 30)
+    const titles = layout.columns[0].filter((item) => item.section).map((item) => item.row.section)
+    expect(titles).toEqual(['舰船1', '舰船2'])
+    expect(layout.height).toBe(4 * 30 + 2 * 26)
+  })
+
+  it('第二列开头补写一次节标题', () => {
+    const rows = Array.from({ length: 30 }, (_, i) => row(i, i < 15 ? '舰船1' : '舰船2'))
+    const layout = shareLayout(rows)
+    expect(layout.columns[1][0].section).toBe(true)
+    expect(layout.columns[1][0].row.section).toBe('舰船2')
   })
 })
 
