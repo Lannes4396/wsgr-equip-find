@@ -11,6 +11,7 @@ export interface Manifest {
   base?: string
   files: Record<AssetName, AssetEntry>
   detect?: { classes: number; names: Record<string, string> }
+  icons?: { dir: string; prefix: string; count: number; bytes?: number; ext?: string }
   generation?: { ckpt_sha?: string; bin_sha256?: string; rows: number; dim: number }
 }
 
@@ -32,17 +33,20 @@ export interface Candidate {
 /** 分类结果，不含框：框只存在 EditBox.box 一处。 */
 export interface CellInfo {
   index: number
-  row: number
   name: string
   score: number
   margin: number
   top5: Candidate[]
+  manual?: boolean
 }
 
 export interface EditBox {
   id: number
   box: Box
   cell: CellInfo | null
+  /** 结果页的显示状态，标注页与导出忽略。 */
+  hidden?: boolean
+  pinned?: boolean
 }
 
 /** rect = null 表示整页。 */
@@ -61,6 +65,7 @@ export interface PageModel {
 }
 
 export interface Hit {
-  row: number
+  /** 库中第几行；换装备 id 要经表头的 indices。 */
+  slot: number
   score: number
 }

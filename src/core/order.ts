@@ -1,3 +1,4 @@
+import { shipClusters } from './ships'
 import type { Box } from './types'
 
 const cx = (b: Box) => (b.x0 + b.x1) / 2
@@ -15,7 +16,7 @@ function median(v: number[]): number {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
 }
 
-/** 纯几何排序：同号位聚组，组间先按行再按列，组内按行内 x。 */
+/** 纯几何排序：同一艘船的格子聚组，组间先按行再按列，组内按行内 x。 */
 export function refOrder(boxes: Box[]): number[] {
   const n = boxes.length
   if (n <= 1) return boxes.map((_, i) => i)
@@ -77,13 +78,12 @@ export function refOrder(boxes: Box[]): number[] {
   return order
 }
 
-/** 有容器类时按容器分组排序，未被覆盖的格子退回几何排序并排在最后。 */
+/** 有容器类时按容器分组排序：容器排在自己的格子前面，未被覆盖的格子退回几何排序并排在最后。 */
 export function containerOrder(boxes: Box[]): number[] {
   const cells: number[] = []
   const conts: number[] = []
   boxes.forEach((b, i) => (b.cls === 2 ? conts : cells).push(i))
-  if (!cells.length) return []
-  if (!conts.length) return refOrder(cells.map((i) => boxes[i])).map((k) => cells[k])
+  if (!conts.length) return refOrder(boxes)
 
   const groups = new Map<number, number[]>()
   for (const c of conts) groups.set(c, [])
@@ -97,7 +97,7 @@ export function containerOrder(boxes: Box[]): number[] {
     else groups.get(hit)!.push(i)
   }
 
-  const cellH = median(cells.map((i) => bh(boxes[i])))
+  const cellH = cells.length ? median(cells.map((i) => bh(boxes[i]))) : 0
   const contH = median(conts.map((c) => bh(boxes[c])))
 
   const ordered = [...conts].sort((a, b) => {
@@ -108,13 +108,14 @@ export function containerOrder(boxes: Box[]): number[] {
 
   const out: number[] = []
   for (const c of ordered) {
+    out.push(c)
     const g = groups.get(c)!
     const ratio = bw(boxes[c]) / Math.max(bh(boxes[c]), 1e-6)
     if (ratio >= 1.6) {
       out.push(...g.sort((i, j) => cx(boxes[i]) - cx(boxes[j])))
       continue
     }
-    const tol = 0.5 * cellH
+    const tol = 0.5 * (g.length ? median(g.map((i) => bh(boxes[i]))) : cellH)
     const rows: number[][] = []
     for (const i of [...g].sort((i, j) => cy(boxes[i]) - cy(boxes[j]))) {
       const last = rows[rows.length - 1]
@@ -128,3 +129,16 @@ export function containerOrder(boxes: Box[]): number[] {
   }
   return out
 }
+
+/** 先按舰队与舰船排，舰船内部按容器或几何排序。 */
+export function orderBoxes(boxes: Box[]): number[] {
+  const order: number[] = []
+  for (const cluster of shipClusters(boxes)) {
+    const local = cluster.boxes.some((i) => boxes[i].cls === 2)
+      ? containerOrder(cluster.boxes.map((i) => boxes[i]))
+      : refOrder(cluster.boxes.map((i) => boxes[i]))
+    order.push(...local.map((k) => cluster.boxes[k]))
+  }
+  return order
+}
+

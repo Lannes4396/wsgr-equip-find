@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hitTest, mergeBatch, moveBox, resizeBox, MIN_SIDE } from '../src/core/edit'
+import { clampBox, hitTest, mergeBatch, moveBox, resizeBox, MIN_SIDE } from '../src/core/edit'
 import type { Box, EditBox } from '../src/core/types'
 
 const box = (x0: number, y0: number, x1: number, y1: number): Box => ({
@@ -107,5 +107,43 @@ describe('mergeBatch', () => {
     const big = [item(4, box(90, 90, 300, 300))]
     const rect = box(0, 0, 150, 150)
     expect(mergeBatch(big, incoming, rect).map((b) => b.id)).toEqual([4, 3])
+  })
+
+  it('同位置的检出接手手动指定的装备', () => {
+    const manual: EditBox = {
+      ...item(1, box(0, 0, 50, 50)),
+      cell: { index: 7, name: '某装备', score: 0.4, margin: 0.1, top5: [], manual: true },
+      pinned: true,
+    }
+    const [out] = mergeBatch([manual], [item(3, box(2, 2, 48, 48))], box(0, 0, 60, 60))
+    expect(out.cell?.index).toBe(7)
+    expect(out.pinned).toBe(true)
+  })
+
+  it('没检出但用户改过的框留下，没改过的删掉', () => {
+    const edited: EditBox = { ...item(1, box(0, 0, 50, 50)), hidden: true }
+    const plain = item(2, box(60, 60, 90, 90))
+    const out = mergeBatch([edited, plain], [], box(0, 0, 100, 100))
+    expect(out.map((b) => b.id)).toEqual([1])
+  })
+})
+
+describe('clampBox', () => {
+  it('页面外的坐标被夹回页面内', () => {
+    const out = clampBox({ ...box(900, 470, 1160, 640), cls: 0, score: 0 }, 965, 488)
+    expect(out).toEqual({ x0: 900, y0: 470, x1: 965, y1: 488, cls: 0, score: 0 })
+  })
+
+  it('负坐标夹到 0，且不塌成零宽', () => {
+    const out = clampBox({ ...box(-40, -30, -10, -5), cls: 1, score: 0.2 }, 800, 600)
+    expect(out.x0).toBe(0)
+    expect(out.y0).toBe(0)
+    expect(out.x1).toBe(1)
+    expect(out.y1).toBe(1)
+  })
+
+  it('页面内的框保持原样', () => {
+    const src = { ...box(10, 20, 110, 120), cls: 0, score: 0.9 }
+    expect(clampBox(src, 800, 600)).toEqual(src)
   })
 })

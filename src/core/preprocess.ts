@@ -28,19 +28,25 @@ export function tilesFor(w: number, h: number): Tile[] {
   return out
 }
 
-/** 左上对齐、右下补 114 灰，转 RGB /255 的 CHW 张量。 */
+/**
+ * 左上对齐、右下补 114 灰，转 RGB /255 的 CHW 张量。
+ *
+ * `stride` 是源缓冲每行的像素数，与 `w` 不同时（从固定尺寸的画布上取小块）必须显式传入，
+ * 否则按 `w` 取行会把图像斜切。
+ */
 export function padChw(
   rgba: Uint8ClampedArray,
   w: number,
   h: number,
   size = TILE,
   pad = PAD,
+  stride = w,
 ): Float32Array {
   const out = new Float32Array(3 * size * size)
   out.fill(pad / 255)
   const plane = size * size
   for (let y = 0; y < h; y += 1) {
-    const src = y * w * 4
+    const src = y * stride * 4
     const dst = y * size
     for (let x = 0; x < w; x += 1) {
       const s = src + x * 4

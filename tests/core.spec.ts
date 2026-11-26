@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decode, nms } from '../src/core/detect'
-import { parseLibrary, recordsByRow } from '../src/core/library'
-import { topK } from '../src/core/match'
+import { parseLibrary } from '../src/core/library'
+import { similarSlots, topK } from '../src/core/match'
 import { containerOrder, refOrder } from '../src/core/order'
 import { PAD, padChw, tilesFor } from '../src/core/preprocess'
 import { resizeRgbChw } from '../src/core/resize'
@@ -52,6 +52,18 @@ describe('padChw', () => {
     expect(out[plane + 0]).toBe(0)
     expect(out[2 * plane + 0]).toBe(0)
   })
+
+  it('源缓冲比裁剪宽度宽时按 stride 取行，不斜切', () => {
+    // 4×2 的源，每行 4 像素；只取左上 2×2
+    const rgba = new Uint8ClampedArray(4 * 2 * 4)
+    for (let i = 0; i < 4 * 2; i += 1) rgba[i * 4] = i < 4 ? 200 : 100
+    const out = padChw(rgba, 2, 2, 4, PAD, 4)
+    expect(out[0]).toBeCloseTo(200 / 255)
+    expect(out[1]).toBeCloseTo(200 / 255)
+    expect(out[4]).toBeCloseTo(100 / 255)
+    expect(out[5]).toBeCloseTo(100 / 255)
+    expect(out[2]).toBeCloseTo(PAD / 255)
+  })
 })
 
 describe('decode', () => {
@@ -101,7 +113,7 @@ describe('refOrder', () => {
 })
 
 describe('containerOrder', () => {
-  it('一字形容器内按 x 排序', () => {
+  it('一字形容器排在自己的格子前面，格子在容器内按 x 排序', () => {
     const boxes = [
       box(80, 10, 90, 40),
       box(5, 10, 15, 40),
@@ -109,10 +121,10 @@ describe('containerOrder', () => {
       box(55, 10, 65, 40),
       box(30, 10, 40, 40),
     ]
-    expect(containerOrder(boxes)).toEqual([1, 4, 3, 0])
+    expect(containerOrder(boxes)).toEqual([2, 1, 4, 3, 0])
   })
 
-  it('田字形容器内按行再按列排序', () => {
+  it('田字形容器排在自己的格子前面，格子在容器内按行再按列排序', () => {
     const boxes = [
       box(25, 25, 45, 45),
       box(0, 0, 20, 20),
@@ -120,12 +132,22 @@ describe('containerOrder', () => {
       box(25, 0, 45, 20),
       box(0, 25, 20, 45),
     ]
-    expect(containerOrder(boxes)).toEqual([1, 3, 4, 0])
+    expect(containerOrder(boxes)).toEqual([2, 1, 3, 4, 0])
   })
 
   it('没有容器时退回几何排序', () => {
     const boxes = [box(20, 0, 30, 10), box(0, 0, 10, 10)]
     expect(containerOrder(boxes)).toEqual([1, 0])
+  })
+
+  it('容器一格里也没有时仍然留在结果里', () => {
+    const boxes = [box(0, 0, 50, 20, 2), box(60, 0, 70, 10), box(90, 0, 100, 10), box(0, 30, 10, 40, 2)]
+    expect(containerOrder(boxes)).toEqual([0, 3, 1, 2])
+  })
+
+  it('只有容器时也不返回空', () => {
+    const boxes = [box(0, 0, 50, 20, 2), box(0, 30, 50, 50, 2)]
+    expect(containerOrder(boxes)).toEqual([0, 1])
   })
 })
 
@@ -155,33 +177,87 @@ describe('resizeRgbChw', () => {
 
 describe('parseLibrary', () => {
   const equip = JSON.stringify([
-    { index: 5, name: 'A', rarity: 1, type: 1, row: 0 },
-    { index: 9, name: 'B', rarity: 2, type: 2, row: 1 },
+    { index: 5, name: 'A', rarity: 1, type: 1 },
+    { index: 9, name: 'B', rarity: 2, type: 2 },
   ])
-  const bin = new ArrayBuffer(2 * 3 * 4)
 
-  it('行数与 bin 尺寸自洽时通过', () => {
+  /** 表头里 indices 把每行绑到图鉴 id 上；这里拼一份最小的 bin。 */
+  function binFile(
+    rows: number,
+    dim: number,
+    values?: number[],
+    headerExtra: Record<string, unknown> = {},
+    dtype: 'float32' | 'float16' = 'float32',
+  ): ArrayBuffer {
+    const indices = Array.from({ length: rows }, (_, i) => i + 1)
+    const header = new TextEncoder().encode(
+      JSON.stringify({ rows, dim, dtype, layout: 'row-major', byteorder: 'little', indices, ...headerExtra }),
+    )
+    const head = 8 + header.byteLength
+    const numbers = values ?? new Array(rows * dim).fill(0)
+    const data = dtype === 'float16' ? new Uint16Array(numbers.map(halfOf)) : new Float32Array(numbers)
+    const buf = new ArrayBuffer(head + data.byteLength)
+    const view = new DataView(buf)
+    view.setUint32(0, 0x31425145, true)
+    view.setUint32(4, header.byteLength, true)
+    new Uint8Array(buf).set(header, 8)
+    new Uint8Array(buf).set(new Uint8Array(data.buffer), head)
+    return buf
+  }
+
+  const bin = binFile(2, 3, [1, 0, 0, 0, 1, 0], { indices: [5, 9] })
+
+  it('按表头的 indices 把行对回图鉴', () => {
     const lib = parseLibrary(equip, bin)
     expect(lib.rows).toBe(2)
     expect(lib.dim).toBe(3)
-    expect(lib.bank).toHaveLength(6)
+    expect(lib.indices).toEqual([5, 9])
+    expect(lib.bank[4]).toBe(1)
+    expect(lib.records.map((r) => r.index)).toEqual([5, 9])
+    expect(lib.records[1].name).toBe('B')
   })
 
-  it('bin 尺寸不符时拒绝', () => {
-    expect(() => parseLibrary(equip, new ArrayBuffer(5 * 4))).toThrow(/整数倍/)
+  it('数据段尺寸与表头不符时拒绝', () => {
+    const broken = binFile(2, 3, [1, 0, 0, 0, 1, 0], { indices: [5, 9] })
+    const trimmed = broken.slice(0, broken.byteLength - 4)
+    expect(() => parseLibrary(equip, trimmed)).toThrow(/不符/)
   })
 
-  it('行号重复时拒绝', () => {
-    const dup = JSON.stringify([
-      { index: 5, name: 'A', rarity: 1, type: 1, row: 0 },
-      { index: 9, name: 'B', rarity: 2, type: 2, row: 0 },
-    ])
-    expect(() => parseLibrary(dup, bin)).toThrow(/重复/)
+  it('indices 个数与行数不符时拒绝', () => {
+    expect(() => parseLibrary(equip, binFile(2, 3, undefined, { indices: [5] }))).toThrow(/indices 只有/)
   })
 
-  it('recordsByRow 按行号取记录', () => {
-    const lib = parseLibrary(equip, bin)
-    expect(recordsByRow(lib)[1].index).toBe(9)
+  it('表头没有 indices 时拒绝', () => {
+    const raw = binFile(2, 3, undefined, { indices: undefined })
+    expect(() => parseLibrary(equip, raw)).toThrow(/indices/)
+  })
+
+  it('indices 里的 id 不在图鉴里时拒绝', () => {
+    expect(() => parseLibrary(equip, binFile(2, 3, undefined, { indices: [5, 7] }))).toThrow(/不在 equip.json/)
+  })
+
+  it('indices 重复时拒绝', () => {
+    expect(() => parseLibrary(equip, binFile(2, 3, undefined, { indices: [5, 5] }))).toThrow(/重复/)
+  })
+
+  it('表头标识不对时拒绝', () => {
+    const wrong = binFile(2, 3, undefined, { indices: [5, 9] })
+    new DataView(wrong).setUint32(0, 0x31425146, true)
+    expect(() => parseLibrary(equip, wrong)).toThrow(/标识/)
+  })
+
+  it('不认识的数值类型时拒绝', () => {
+    const odd = binFile(2, 3, undefined, { indices: [5, 9], dtype: 'int8' }, 'float16')
+    expect(() => parseLibrary(equip, odd)).toThrow(/只支持 float16/)
+  })
+
+  it('float16 载荷展开成 float32 后数值不变', () => {
+    const half = binFile(2, 3, [1, 0.5, 0, 0, 1, 0], { indices: [5, 9] }, 'float16')
+    const lib = parseLibrary(equip, half)
+    expect(lib.bank).toBeInstanceOf(Float32Array)
+    expect(lib.bank[0]).toBe(1)
+    expect(lib.bank[1]).toBe(0.5)
+    expect(lib.bank[4]).toBe(1)
   })
 })
 
@@ -189,12 +265,39 @@ describe('topK', () => {
   it('点积最大的行排第一', () => {
     const bank = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1])
     const hits = topK(new Float32Array([0.9, 0.1, 0]), bank, 3, 3, 2)
-    expect(hits[0].row).toBe(0)
+    expect(hits[0].slot).toBe(0)
     expect(hits[0].score).toBeCloseTo(0.9)
-    expect(hits[1].row).toBe(1)
+    expect(hits[1].slot).toBe(1)
   })
 
   it('查询维度不符时报错', () => {
     expect(() => topK(new Float32Array(2), new Float32Array(3), 1, 3, 1)).toThrow(/维度/)
   })
 })
+
+describe('similarSlots', () => {
+  const bank = new Float32Array([1, 0, 0, 0.9, 0.44, 0, 0, 1, 0, 0, 0, 1])
+
+  it('最相近的行排第一且不含自身', () => {
+    const hits = similarSlots(bank, 4, 3, 0, 3)
+    expect(hits[0].slot).toBe(1)
+    expect(hits[0].score).toBeCloseTo(0.9)
+    expect(hits.map((h) => h.slot)).not.toContain(0)
+  })
+
+  it('k 超过候选数时只返回其余行', () => {
+    expect(similarSlots(bank, 4, 3, 2, 10)).toHaveLength(3)
+  })
+
+  it('位置越界报错', () => {
+    expect(() => similarSlots(bank, 4, 3, 4, 2)).toThrow(/超出范围/)
+  })
+})
+
+/** 测试里只用得到 0、0.5、1 这几个半精度值。 */
+function halfOf(v: number): number {
+  if (v === 0) return 0
+  if (v === 1) return 0x3c00
+  if (v === 0.5) return 0x3800
+  throw new Error(`测试里没有 ${v} 的半精度写法`)
+}

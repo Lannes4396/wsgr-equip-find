@@ -1,5 +1,8 @@
 import type { Box } from './types'
 
+export const DETECT_CONF = 0.05
+export const DETECT_IOU = 0.45
+
 /**
  * 解码检测输出 [1, 4+C, anchors]：前 4 通道是相对 640 输入的 cx,cy,w,h，
  * 后 C 通道是各类分数（导出图已含 sigmoid），无 objectness。

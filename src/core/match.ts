@@ -18,5 +18,21 @@ export function topK(
   }
   const order = Array.from({ length: rows }, (_, i) => i)
   order.sort((a, b) => scores[b] - scores[a])
-  return order.slice(0, Math.min(k, rows)).map((row) => ({ row, score: scores[row] }))
+  return order.slice(0, Math.min(k, rows)).map((slot) => ({ slot, score: scores[slot] }))
+}
+
+/** 库里某一行最相近的其他行；两边都已 L2 归一化，点积即余弦，自身不参与。 */
+export function similarSlots(bank: Float32Array, rows: number, dim: number, slot: number, k: number): Hit[] {
+  if (slot < 0 || slot >= rows) throw new Error(`位置 ${slot} 超出范围 0..${rows - 1}`)
+  const base = slot * dim
+  const out: Hit[] = []
+  for (let r = 0; r < rows; r += 1) {
+    if (r === slot) continue
+    let s = 0
+    const other = r * dim
+    for (let d = 0; d < dim; d += 1) s += bank[base + d] * bank[other + d]
+    out.push({ slot: r, score: s })
+  }
+  out.sort((a, b) => b.score - a.score)
+  return out.slice(0, Math.min(k, out.length))
 }
