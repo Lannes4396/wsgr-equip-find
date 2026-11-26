@@ -1,45 +1,61 @@
 <script setup lang="ts">
+import { onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { PenLine } from 'lucide-vue-next'
 import ModelStatus from './components/ModelStatus.vue'
 import ToastHost from './components/ui/ToastHost.vue'
+import { useSessionStore } from './stores/session'
 
 const route = useRoute()
+const session = useSessionStore()
 const nav = [
   { to: '/', label: '识别' },
-  { to: '/review', label: '复核' },
   { to: '/help', label: '帮助' },
 ]
+
+onMounted(() => {
+  void session.restore()
+})
 </script>
 
 <template>
   <div class="flex h-full flex-col">
-    <header class="flex h-14 shrink-0 items-center gap-6 border-b border-line bg-panel/60 px-4">
-      <RouterLink to="/" class="flex items-center gap-2.5">
-        <span class="grid size-7 place-items-center rounded-[8px] bg-accent/12 ring-1 ring-accent/25 ring-inset">
-          <svg viewBox="0 0 16 16" class="size-4 text-accent" fill="currentColor">
+    <header class="flex h-15 shrink-0 items-center gap-4 border-b border-line bg-panel px-4 sm:gap-8 sm:px-6">
+      <RouterLink to="/" class="flex shrink-0 items-center gap-3">
+        <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-accent text-white shadow-raise">
+          <svg viewBox="0 0 16 16" class="size-4" fill="currentColor" aria-hidden="true">
             <rect x="2" y="2" width="5" height="5" rx="1.2" />
             <rect x="9" y="2" width="5" height="5" rx="1.2" opacity=".55" />
             <rect x="2" y="9" width="5" height="5" rx="1.2" opacity=".55" />
             <rect x="9" y="9" width="5" height="5" rx="1.2" />
           </svg>
         </span>
-        <span class="text-[13.5px] font-semibold tracking-tight">装备识别</span>
-        <span class="rounded-[4px] border border-line px-1 py-px text-[10px] tracking-[0.14em] text-fg-3">WSGR</span>
+        <span class="hidden text-[15px] font-semibold tracking-tight whitespace-nowrap min-[380px]:inline">装备识别</span>
+        <span class="hidden rounded-md border border-line px-1.5 py-0.5 text-[11px] tracking-[0.12em] text-fg-3 sm:inline">WSGR</span>
       </RouterLink>
 
-      <nav class="flex items-center gap-1">
+      <nav class="flex shrink-0 items-center gap-0.5 rounded-xl bg-panel-2 p-1">
         <RouterLink
           v-for="n in nav"
           :key="n.to"
           :to="n.to"
-          class="rounded-md px-3 py-1.5 text-[13px] transition-colors hover:text-fg"
-          :class="route.path === n.to ? 'bg-panel-2 text-fg' : 'text-fg-3'"
+          class="rounded-lg px-2.5 py-1 text-[13px] whitespace-nowrap transition-colors active:opacity-90 sm:px-3.5 coarse:min-h-9"
+          :class="route.path === n.to ? 'bg-panel text-fg shadow-raise' : 'text-fg-3 hover:text-fg-2'"
         >
           {{ n.label }}
         </RouterLink>
       </nav>
 
-      <div class="ml-auto flex items-center gap-3">
+      <div class="ml-auto flex items-center gap-2 sm:gap-3">
+        <RouterLink
+          to="/review"
+          class="grid size-9 shrink-0 place-items-center rounded-lg text-[13px] transition-colors hover:bg-panel-2 hover:text-fg-2 active:opacity-90 sm:flex sm:size-auto sm:items-center sm:gap-1.5 sm:px-2 sm:py-1"
+          :class="route.path === '/review' ? 'bg-panel-2 text-fg-2' : 'text-fg-3'"
+        >
+          <PenLine class="size-3.5" />
+          <span class="hidden sm:inline">标注</span>
+        </RouterLink>
+        <span class="hidden h-4 w-px bg-line sm:block" />
         <ModelStatus />
       </div>
     </header>
