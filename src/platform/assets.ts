@@ -1,4 +1,5 @@
 import { validateManifest } from '../core/manifest'
+import { REQUIRED_ASSETS } from '../core/manifest'
 import type { AssetName, Manifest } from '../core/types'
 
 const CACHE_NAME = 'wsgrequip-assets-v1'
@@ -9,6 +10,8 @@ const MANIFEST_KEY = new URL('__manifest__', VIRTUAL_ROOT).href
 export interface CacheLike {
   match(key: string): Promise<Response | undefined>
   put(key: string, res: Response): Promise<void>
+  keys?(): Promise<readonly (string | { url: string })[]>
+  delete?(key: string): Promise<boolean>
 }
 
 export interface AssetOptions {
@@ -70,7 +73,7 @@ export async function fetchManifest(url: string, options: AssetOptions = {}): Pr
   for (let i = 0; i < retries; i += 1) {
     try {
       const res = await doFetch(`${url}?t=${Date.now()}`)
-      if (!res.ok) throw new Error(`manifest HTTP ${res.status}`)
+      if (!res.ok) throw new Error(`资源地址不可用（HTTP ${res.status}）`)
       const manifest = (await res.json()) as Manifest
       validateManifest(manifest)
       await cache?.put(MANIFEST_KEY, new Response(JSON.stringify(manifest)))
@@ -81,7 +84,8 @@ export async function fetchManifest(url: string, options: AssetOptions = {}): Pr
   }
   const hit = await cache?.match(MANIFEST_KEY)
   if (hit) return (await hit.json()) as Manifest
-  throw new Error(`拉取 manifest 失败：${last instanceof Error ? last.message : String(last)}`)
+  if (last instanceof Error && last.message.startsWith('资源地址')) throw last
+  throw new Error('连不上资源站，检查网络后重试')
 }
 
 export async function ensureAsset(
@@ -99,15 +103,31 @@ export async function ensureAsset(
   const hit = await cache?.match(key)
   if (hit) return hit.arrayBuffer()
 
-  const base = manifest.base || new URL('.', manifestUrl).href
+  const page = typeof document === 'undefined' ? 'http://localhost/' : document.baseURI
+  const base = manifest.base || new URL('.', new URL(manifestUrl, page)).href
   const res = await doFetch(base + entry.file)
-  if (!res.ok) throw new Error(`${name} 下载失败：HTTP ${res.status}（${base + entry.file}）`)
+  if (!res.ok) throw new Error(`下载没完成（HTTP ${res.status}），点重试再来一次`)
 
   const buf = await readBody(res, entry.bytes, onProgress)
   const got = await sha256Hex(buf)
   if (got !== entry.sha256) {
-    throw new Error(`${name} 校验失败：期望 ${entry.sha256.slice(0, 12)}，实际 ${got.slice(0, 12)}`)
+    throw new Error('下载的文件不完整，点重试再来一次')
   }
   await cache?.put(key, new Response(buf.slice(0)))
   return buf
+}
+
+/** 清掉上一版模型留在缓存里的资产，避免每次版本更新多占一份体积。 */
+export async function pruneCache(manifest: Manifest, options: AssetOptions = {}): Promise<number> {
+  const cache = await resolveCache(options)
+  if (!cache?.keys || !cache.delete) return 0
+  const keep = new Set<string>([MANIFEST_KEY])
+  for (const name of REQUIRED_ASSETS) keep.add(assetKey(name, manifest.files[name].sha256))
+  let removed = 0
+  for (const entry of await cache.keys()) {
+    const url = typeof entry === 'string' ? entry : entry.url
+    if (!url.startsWith(VIRTUAL_ROOT) || keep.has(url)) continue
+    if (await cache.delete(url)) removed += 1
+  }
+  return removed
 }

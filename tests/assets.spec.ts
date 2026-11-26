@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { REQUIRED_ASSETS, validateManifest } from '../src/core/manifest'
 import type { Manifest } from '../src/core/types'
-import { ensureAsset, fetchManifest, sha256Hex, type CacheLike } from '../src/platform/assets'
+import { ensureAsset, fetchManifest, pruneCache, sha256Hex, type CacheLike } from '../src/platform/assets'
 
 const BODY = new TextEncoder().encode('asset-body').buffer
 const MANIFEST_URL = 'http://wsgre.test/assets/manifest.json'
@@ -25,6 +25,12 @@ function fakeCache(): CacheLike & { store: Map<string, Response> } {
     },
     async put(key, res) {
       store.set(key, res)
+    },
+    async keys() {
+      return [...store.keys()]
+    },
+    async delete(key) {
+      return store.delete(key)
     },
   }
 }
@@ -115,7 +121,7 @@ describe('fetchManifest', () => {
       throw new Error('offline')
     })
     await expect(fetchManifest(MANIFEST_URL, { cache: null, fetch: fail, retries: 2 })).rejects.toThrow(
-      /拉取 manifest 失败/,
+      /连不上资源站/,
     )
   })
 })
@@ -148,7 +154,7 @@ describe('ensureAsset', () => {
     const { fn } = stubFetch(manifest, { tamper: true })
     await expect(
       ensureAsset(manifest, MANIFEST_URL, 'detect', undefined, { cache, fetch: fn }),
-    ).rejects.toThrow(/校验失败：期望 000000000000/)
+    ).rejects.toThrow(/下载的文件不完整/)
     expect(cache.store.size).toBe(0)
   })
 
@@ -166,6 +172,48 @@ describe('ensureAsset', () => {
     const { fn } = stubFetch(manifest)
     await ensureAsset(manifest, MANIFEST_URL, 'detect', (n) => seen.push(n), { cache: null, fetch: fn })
     expect(seen.at(-1)).toBe(BODY.byteLength)
+  })
+
+  it('manifest 地址是相对路径时按页面地址解析', async () => {
+    const manifest = await makeManifest()
+    const { fn, calls } = stubFetch(manifest)
+    const scope = globalThis as { document?: { baseURI: string } }
+    const saved = Object.getOwnPropertyDescriptor(scope, 'document')
+    Object.defineProperty(scope, 'document', {
+      value: { baseURI: 'http://wsgre.test/app/index.html' },
+      configurable: true,
+    })
+    try {
+      await ensureAsset(manifest, '/app/assets/manifest.json', 'detect', undefined, {
+        cache: null,
+        fetch: fn,
+      })
+    } finally {
+      if (saved) Object.defineProperty(scope, 'document', saved)
+      else Reflect.deleteProperty(scope, 'document')
+    }
+    expect(calls[0]).toBe(`http://wsgre.test/app/assets/${manifest.files.detect.file}`)
+  })
+})
+
+describe('pruneCache', () => {
+  it('清掉上一版资产，留下当前版本、manifest 与别人的缓存', async () => {
+    const cache = fakeCache()
+    const manifest = await makeManifest()
+    const manifestKey = 'https://wsgrequip.invalid/__manifest__'
+    const current = `https://wsgrequip.invalid/detect/${manifest.files.detect.sha256}`
+    const stale = `https://wsgrequip.invalid/detect/${'0'.repeat(64)}`
+    const other = 'https://example.com/other'
+    for (const key of [manifestKey, current, stale, other]) cache.store.set(key, new Response(''))
+    const removed = await pruneCache(manifest, { cache })
+    expect(removed).toBe(1)
+    expect([...cache.store.keys()].sort()).toEqual([manifestKey, current, other].sort())
+  })
+
+  it('缓存实现不支持枚举时安静跳过', async () => {
+    const manifest = await makeManifest()
+    const cache: CacheLike = { match: async () => undefined, put: async () => undefined }
+    await expect(pruneCache(manifest, { cache })).resolves.toBe(0)
   })
 })
 
