@@ -6,12 +6,15 @@ import type { Box, EditBox } from '@/core/types'
 const props = withDefaults(
   defineProps<{
     bitmap: ImageBitmap | null
-    boxes: EditBox[]
+    boxes: Array<EditBox & { n?: number }>
     selected?: number | null
     mode?: 'view' | 'draw' | 'region'
+    editable?: boolean
     colors?: string[]
+    label?: string
+    /** 分数低于这个值的框淡显（显示阈值只管列表，画布仍然画出来） */
   }>(),
-  { selected: null, mode: 'view', colors: () => ['#7cc4ff', '#93a0b4', '#c1a0ff'] },
+  { selected: null, mode: 'view', editable: true, colors: () => ['#7cc4ff', '#93a0b4', '#c1a0ff'], label: '' },
 )
 
 const emit = defineEmits<{
@@ -22,6 +25,7 @@ const emit = defineEmits<{
   region: [Box]
   cursor: [{ x: number; y: number } | null]
   zoom: [number]
+  context: [{ x: number; y: number }]
 }>()
 
 const host = ref<HTMLDivElement | null>(null)
@@ -38,6 +42,8 @@ let drag: { id: number; corner: Corner; start: { x: number; y: number }; origin:
 let pending: Box | null = null
 let pan: { x: number; y: number; tx: number; ty: number } | null = null
 let fitted = false
+const pointers = new Map<number, { x: number; y: number }>()
+let pinch: { dist: number; mid: { x: number; y: number }; zoom: number; tx: number; ty: number } | null = null
 
 const minSide = 6
 
@@ -69,6 +75,12 @@ function render(): void {
   g.clearRect(0, 0, w, h)
   const img = props.bitmap
   if (!img) return
+  const css = getComputedStyle(document.documentElement)
+  const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
+  const stageLine = token('--stage-line', 'rgba(0,0,0,0.12)')
+  const accent = token('--accent', '#2563eb')
+  const ok = token('--ok', '#0f9d6a')
+  const labelInk = token('--stage-label', '#05121c')
 
   const s = 1 / zoom.value
   g.save()
@@ -78,7 +90,7 @@ function render(): void {
   g.imageSmoothingQuality = 'high'
   g.drawImage(img, 0, 0)
   g.lineWidth = s
-  g.strokeStyle = 'rgba(255,255,255,0.10)'
+  g.strokeStyle = stageLine
   g.strokeRect(0, 0, img.width, img.height)
 
   props.boxes.forEach((item, i) => {
@@ -86,53 +98,70 @@ function render(): void {
     const active = item.id === props.selected
     const hot = item.id === hover.value
     const color = colorOf(b.cls)
-    g.lineWidth = (active ? 2 : hot ? 1.6 : 1.1) * s
+    const pen = (active ? 2 : hot ? 1.6 : 1.1) * s
+    const rim = Math.max(s, 1)
+    // 先铺一层深色衬底，亮截图上细边框不会被冲淡
+    g.strokeStyle = labelInk
+    g.lineWidth = pen + rim * 2
+    g.globalAlpha = 0.6
+    g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
     g.strokeStyle = color
+    g.lineWidth = pen
     g.globalAlpha = active ? 1 : hot ? 0.95 : 0.72
     g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
     g.globalAlpha = 1
 
-    const fs = 10.5 * s
-    const label = String(i + 1)
-    g.font = `600 ${fs}px 'Cascadia Mono', Consolas, monospace`
-    const tw = g.measureText(label).width
-    const padX = 3.5 * s
-    const hh = fs + 3 * s
-    const bx = b.x0
-    const by = Math.max(0, b.y0 - hh - 2 * s)
-    g.fillStyle = color
-    g.globalAlpha = active || hot ? 1 : 0.85
-    g.beginPath()
-    g.roundRect(bx, by, tw + padX * 2, hh, 2.5 * s)
-    g.fill()
-    g.globalAlpha = 1
-    g.fillStyle = '#05121c'
-    g.textBaseline = 'middle'
-    g.fillText(label, bx + padX, by + hh / 2 + 0.5 * s)
+    // 编号跟列表一致：没进列表的框（低于显示阈值）不标号
+    const n = item.n ?? i + 1
+    if (n > 0) {
+      const fs = 10.5 * s
+      const label = String(n)
+      g.font = `600 ${fs}px 'Cascadia Mono', Consolas, monospace`
+      const tw = g.measureText(label).width
+      const padX = 3.5 * s
+      const hh = fs + 3 * s
+      const bx = b.x0
+      const by = Math.max(0, b.y0 - hh - 2 * s)
+      g.fillStyle = color
+      g.globalAlpha = active || hot ? 1 : 0.85
+      g.beginPath()
+      g.roundRect(bx, by, tw + padX * 2, hh, 2.5 * s)
+      g.fill()
+      g.globalAlpha = 1
+      g.fillStyle = labelInk
+      g.textBaseline = 'middle'
+      g.fillText(label, bx + padX, by + hh / 2 + 0.5 * s)
+    }
 
-    if (active) {
-      const hs = 3.5 * s
+    if (active && props.editable) {
+      const hs = Math.max(3.5 * s, 4)
+      const rim = Math.max(s, 1)
       for (const [x, y] of [
         [b.x0, b.y0],
         [b.x1, b.y0],
         [b.x0, b.y1],
         [b.x1, b.y1],
       ]) {
-        g.fillStyle = '#08090c'
+        g.fillStyle = labelInk
+        g.fillRect(x - hs - rim, y - hs - rim, hs * 2 + 2 * rim, hs * 2 + 2 * rim)
+        g.fillStyle = '#ffffff'
         g.fillRect(x - hs, y - hs, hs * 2, hs * 2)
         g.strokeStyle = color
-        g.lineWidth = 1.4 * s
+        g.lineWidth = Math.max(1.4 * s, 1)
         g.strokeRect(x - hs, y - hs, hs * 2, hs * 2)
       }
     }
   })
 
   if (pending) {
-    g.strokeStyle = props.mode === 'region' ? '#7cc4ff' : '#63e6b0'
-    g.fillStyle = props.mode === 'region' ? 'rgba(124,196,255,0.07)' : 'rgba(99,230,176,0.07)'
+    const tint = props.mode === 'region' ? accent : ok
+    g.strokeStyle = tint
+    g.fillStyle = tint
+    g.globalAlpha = 0.1
     g.lineWidth = 1.4 * s
     g.setLineDash([6 * s, 4 * s])
     g.fillRect(pending.x0, pending.y0, pending.x1 - pending.x0, pending.y1 - pending.y0)
+    g.globalAlpha = 1
     g.strokeRect(pending.x0, pending.y0, pending.x1 - pending.x0, pending.y1 - pending.y0)
     g.setLineDash([])
   }
@@ -156,6 +185,7 @@ function zoomAt(factor: number, sx: number, sy: number): void {
   tx.value = sx - (sx - tx.value) * k
   ty.value = sy - (sy - ty.value) * k
   zoom.value = z
+  clampPan()
 }
 
 function zoomBy(factor: number): void {
@@ -172,6 +202,14 @@ function toImage(p: { x: number; y: number }): { x: number; y: number } {
   return { x: (p.x - tx.value) / zoom.value, y: (p.y - ty.value) / zoom.value }
 }
 
+/** 画框、补检的起点与终点都必须在图像内，否则会得到页面外的坐标。 */
+function toInside(p: { x: number; y: number }): { x: number; y: number } {
+  const img = props.bitmap
+  const q = toImage(p)
+  if (!img) return q
+  return { x: clamp(q.x, 0, img.width), y: clamp(q.y, 0, img.height) }
+}
+
 function cornerAt(b: Box, x: number, y: number, pad: number): Corner {
   const near = (v: number, t: number) => Math.abs(v - t) <= pad
   if (near(x, b.x0) && near(y, b.y0)) return 'nw'
@@ -181,9 +219,40 @@ function cornerAt(b: Box, x: number, y: number, pad: number): Corner {
   return 'move'
 }
 
+function clampPan(): void {
+  const img = props.bitmap
+  if (!img) return
+  const { w, h } = view.value
+  const slack = 48
+  const iw = img.width * zoom.value
+  const ih = img.height * zoom.value
+  const xLo = Math.min(w - iw - slack, slack)
+  const xHi = Math.max(w - iw - slack, slack)
+  const yLo = Math.min(h - ih - slack, slack)
+  const yHi = Math.max(h - ih - slack, slack)
+  tx.value = clamp(tx.value, xLo, xHi)
+  ty.value = clamp(ty.value, yLo, yHi)
+}
+
 function onPointerDown(ev: PointerEvent): void {
   if (!props.bitmap) return
   const p = localPoint(ev)
+  pointers.set(ev.pointerId, p)
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()]
+    pinch = {
+      dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      zoom: zoom.value,
+      tx: tx.value,
+      ty: ty.value,
+    }
+    pan = null
+    drag = null
+    pending = null
+    render()
+    return
+  }
   if (ev.button === 1 || space.value) {
     panning.value = true
     pan = { x: p.x, y: p.y, tx: tx.value, ty: ty.value }
@@ -198,7 +267,16 @@ function onPointerDown(ev: PointerEvent): void {
 
   if (props.mode === 'region') {
     emit('update:selected', null)
-    pending = { x0: p0.x, y0: p0.y, x1: p0.x, y1: p0.y, score: 0, cls: 0 }
+    const s = toInside(p)
+    pending = { x0: s.x, y0: s.y, x1: s.x, y1: s.y, score: 0, cls: 0 }
+    render()
+    return
+  }
+
+  if (props.mode === 'draw') {
+    emit('update:selected', null)
+    const s = toInside(p)
+    pending = { x0: s.x, y0: s.y, x1: s.x, y1: s.y, score: 0, cls: 0 }
     render()
     return
   }
@@ -206,41 +284,56 @@ function onPointerDown(ev: PointerEvent): void {
   const hit = hitTest(props.boxes, p0.x, p0.y, 8 / zoom.value)
   if (hit) {
     emit('update:selected', hit.id)
-    if (props.mode === 'draw') {
-      drag = {
-        id: hit.id,
-        corner: ev.shiftKey ? 'move' : cornerAt(hit.box, p0.x, p0.y, 10 / zoom.value),
-        start: p0,
-        origin: { ...hit.box },
-        moved: false,
-      }
+    if (!props.editable || hit.id !== props.selected) {
+      render()
+      return
+    }
+    drag = {
+      id: hit.id,
+      corner: ev.shiftKey ? 'move' : cornerAt(hit.box, p0.x, p0.y, 10 / zoom.value),
+      start: p0,
+      origin: { ...hit.box },
+      moved: false,
     }
     return
   }
 
   emit('update:selected', null)
-  if (props.mode === 'draw') {
-    pending = { x0: p0.x, y0: p0.y, x1: p0.x, y1: p0.y, score: 0, cls: 0 }
-    render()
-  }
+  panning.value = true
+  pan = { x: p.x, y: p.y, tx: tx.value, ty: ty.value }
+  render()
 }
 
 function onPointerMove(ev: PointerEvent): void {
   const p = localPoint(ev)
+  if (pointers.has(ev.pointerId)) pointers.set(ev.pointerId, p)
+  if (pinch && pointers.size >= 2) {
+    const [a, b] = [...pointers.values()]
+    const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1
+    const z = clamp(pinch.zoom * (dist / pinch.dist), 0.05, 8)
+    const k = z / pinch.zoom
+    tx.value = pinch.mid.x - (pinch.mid.x - pinch.tx) * k
+    ty.value = pinch.mid.y - (pinch.mid.y - pinch.ty) * k
+    zoom.value = z
+    clampPan()
+    return
+  }
   if (pan) {
     tx.value = pan.tx + (p.x - pan.x)
     ty.value = pan.ty + (p.y - pan.y)
+    clampPan()
     return
   }
   const p0 = toImage(p)
   emit('cursor', { x: Math.round(p0.x), y: Math.round(p0.y) })
   if (pending) {
+    const q = toInside(p)
     pending = {
       ...pending,
-      x0: Math.min(pending.x0, p0.x),
-      y0: Math.min(pending.y0, p0.y),
-      x1: Math.max(pending.x0, p0.x),
-      y1: Math.max(pending.y0, p0.y),
+      x0: Math.min(pending.x0, q.x),
+      y0: Math.min(pending.y0, q.y),
+      x1: Math.max(pending.x0, q.x),
+      y1: Math.max(pending.y0, q.y),
     }
     render()
     return
@@ -261,7 +354,9 @@ function onPointerMove(ev: PointerEvent): void {
   }
 }
 
-function onPointerUp(): void {
+function onPointerUp(ev?: PointerEvent): void {
+  if (ev) pointers.delete(ev.pointerId)
+  if (pointers.size < 2) pinch = null
   panning.value = false
   pan = null
   if (pending) {
@@ -281,6 +376,11 @@ function onWheel(ev: WheelEvent): void {
   ev.preventDefault()
   const p = localPoint(ev)
   zoomAt(ev.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y)
+}
+
+function onContextMenu(ev: MouseEvent): void {
+  if (props.mode !== 'view') return
+  emit('context', toImage(localPoint(ev)))
 }
 
 function onKeyDown(ev: KeyboardEvent): void {
@@ -344,6 +444,8 @@ defineExpose({ zoom, fit, zoomBy, zoomIn: () => zoomBy(1.25), zoomOut: () => zoo
     <canvas
       ref="canvas"
       class="absolute inset-0 size-full touch-none"
+      role="img"
+      :aria-label="label || undefined"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
@@ -351,7 +453,7 @@ defineExpose({ zoom, fit, zoomBy, zoomIn: () => zoomBy(1.25), zoomOut: () => zoo
       @pointerleave="emit('cursor', null)"
       @dblclick="fit"
       @wheel="onWheel"
-      @contextmenu.prevent
+      @contextmenu.prevent="onContextMenu"
     />
   </div>
 </template>
