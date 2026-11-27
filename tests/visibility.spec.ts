@@ -34,6 +34,12 @@ describe('isVisible', () => {
   it('容器永远不可见', () => {
     expect(isVisible(item(1, 2, 0.99, { pinned: true }), 0.05)).toBe(false)
   })
+
+  it('分类判成空格或非装备的格不列，除非 pinned', () => {
+    const cell = { index: -1, name: '空', score: 0.9, margin: 0.2, top5: [] }
+    expect(isVisible(item(1, 0, 0.99, { cell }), 0.8)).toBe(false)
+    expect(isVisible(item(1, 0, 0.99, { cell, pinned: true }), 0.8)).toBe(true)
+  })
 })
 
 describe('canvasBoxes', () => {
@@ -51,6 +57,12 @@ describe('canvasBoxes', () => {
       item(5, 2, 0.9),
     ]
     expect(canvasBoxes(boxes).map((b) => b.id)).toEqual([1, 4])
+  })
+
+  it('判成空格的格不画，pinned 的仍画', () => {
+    const cell = { index: -2, name: '不是装备', score: 0.9, margin: 0.1, top5: [] }
+    const boxes = [item(1, 0, 0.9, { cell }), item(2, 0, 0.9, { cell, pinned: true })]
+    expect(canvasBoxes(boxes).map((b) => b.id)).toEqual([2])
   })
 })
 

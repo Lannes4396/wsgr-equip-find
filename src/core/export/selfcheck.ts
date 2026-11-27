@@ -49,7 +49,7 @@ export function checkDetect(pages: CheckPage[], classes: number): string[] {
   return checkBoxes(pages, classes)
 }
 
-/** 分类数据集（抠图 + 清单）：每个装备格都必须指定库里的装备。 */
+/** 分类数据集（抠图 + 清单）：每个装备格都必须指定库里的装备或一个非装备类。 */
 export function checkClass(pages: CheckPage[], indexes: Set<number>): string[] {
   const errors: string[] = []
   for (const page of pages) {
@@ -57,7 +57,7 @@ export function checkClass(pages: CheckPage[], indexes: Set<number>): string[] {
       if (item.cls !== 0) return
       const tag = `${page.stem}#${i + 1}`
       if (item.index === null) errors.push(`${tag} 装备格还没指定装备`)
-      else if (!indexes.has(item.index)) errors.push(`${tag} 装备不在库里：id ${item.index}`)
+      else if (item.index > 0 && !indexes.has(item.index)) errors.push(`${tag} 装备不在库里：id ${item.index}`)
     })
   }
   return errors

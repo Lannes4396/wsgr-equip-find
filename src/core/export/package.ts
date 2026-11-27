@@ -85,7 +85,7 @@ export async function buildDataset(
       ),
     )
     for (const item of page.boxes) {
-      if (item.box.cls !== 0 || !item.cell) continue
+      if (item.box.cls === 2 || !item.cell) continue
       const rect = cropRect(item.box, page.width, page.height)
       if (!rect) continue
       const crop = `cells/${stem}/${String(gt.length).padStart(2, '0')}.png`

@@ -142,6 +142,20 @@ describe('一份数据集同时给出两种结构', () => {
     expect(problems[0]).toContain('还没指定装备')
   })
 
+  it('非装备格判成 -2 时照样收抠图', async () => {
+    const { files, problems } = await buildDataset(
+      input([{ id: 1, box: box(0, 0, 50, 40, 1), cell: cell(-2, '不是装备') }]),
+    )
+    expect(problems).toEqual([])
+    const gt = JSON.parse(new TextDecoder().decode(files['cells_gt.json']))
+    expect(gt.records).toEqual([{ crop: 'cells/中文 图/00.png', page: '中文 图.png', index: -2, name: '不是装备' }])
+  })
+
+  it('空格判成 -1 不算装备不在库里', async () => {
+    const { problems } = await buildDataset(input([{ id: 1, box: box(0, 0, 50, 40), cell: cell(-1, '空') }]))
+    expect(problems).toEqual([])
+  })
+
   it('检测与分类的问题一并报出', async () => {
     const { problems } = await buildDataset(
       input([{ id: 1, box: box(0, 0, 50, 40), cell: cell(999, '不在库里') }]),

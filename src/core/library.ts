@@ -34,6 +34,15 @@ export interface Library extends Bank {
 
 const BIN_MAGIC = 0x31425145
 
+/**
+ * 检索库里跟着装备一起放的两行非装备类：它们没有装备原图，靠训练时用的整格贴图认。
+ * 分类输出落在哪一行就说明这一格是什么，index > 0 才是装备。
+ */
+export const SPECIAL_SLOTS: Record<number, string> = {
+  [-1]: '空',
+  [-2]: '不是装备',
+}
+
 const ITEM_BYTES: Record<string, number> = { float16: 2, float32: 4 }
 
 const decoder = new TextDecoder()
@@ -53,7 +62,8 @@ function readIndices(raw: number[] | undefined, rows: number): number[] {
   if (raw.length !== rows) throw new Error(`embedded.bin 有 ${rows} 行，indices 只有 ${raw.length} 个`)
   const seen = new Set<number>()
   for (const index of raw) {
-    if (!Number.isInteger(index) || index <= 0) throw new Error(`embedded.bin 的 indices 里有非法 id：${index}`)
+    if (!Number.isInteger(index) || index === 0) throw new Error(`embedded.bin 的 indices 里有非法 id：${index}`)
+    if (index < 0 && !(index in SPECIAL_SLOTS)) throw new Error(`embedded.bin 的 indices 里有未知的非装备类：${index}`)
     if (seen.has(index)) throw new Error(`embedded.bin 的 indices 重复：${index}`)
     seen.add(index)
   }
@@ -119,6 +129,7 @@ export function parseLibrary(equipJson: string, bin: ArrayBuffer): Library {
 
   const parsed = parseBank(bin)
   const records = parsed.indices.map((index) => {
+    if (index < 0) return { index, name: SPECIAL_SLOTS[index], rarity: 0, type: 0 }
     const record = byIndex.get(index)
     if (!record) throw new Error(`embedded.bin 里的 id ${index} 不在 equip.json 里`)
     return record

@@ -104,7 +104,11 @@ for (const record of records) {
 }
 const embedded = new Set()
 for (const id of indices) {
-  if (!ids.has(id)) fail(`embedded.bin 里的 id ${id} 不在 equip.json 里`)
+  if (id < 0) {
+    if (!cfg.specialSlots?.[id]) fail(`embedded.bin 里有未知的非装备类 ${id}，assets.config.json 的 specialSlots 里没有它`)
+  } else if (!ids.has(id)) {
+    fail(`embedded.bin 里的 id ${id} 不在 equip.json 里`)
+  }
   if (embedded.has(id)) fail(`embedded.bin 的 indices 重复：${id}`)
   embedded.add(id)
 }
@@ -182,6 +186,19 @@ for (const record of drawable) {
     .toBuffer()
   baked.push([`${cfg.iconPrefix}${record.index}.webp`, out])
   if (baked.length % 100 === 0) console.log(`图标 ${baked.length}/${drawable.length}`)
+}
+
+// 空格与非装备格没有装备原图，整格图案就是训练分类时用的那张贴图，直接缩放过去。
+for (const [id, texture] of Object.entries(cfg.specialSlots ?? {})) {
+  const index = Number(id)
+  if (!embedded.has(index)) continue
+  let out
+  try {
+    out = await sharp(join(textureDir, texture)).resize(cfg.plateSize, cfg.plateSize).webp({ quality: 90 }).toBuffer()
+  } catch {
+    fail(`找不到 ${join(textureDir, texture)}：非装备类的图标要用它烤`)
+  }
+  baked.push([`${cfg.iconPrefix}${index}.webp`, out])
 }
 
 const iconHash = createHash('sha256')

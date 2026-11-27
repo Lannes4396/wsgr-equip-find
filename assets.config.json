@@ -10,6 +10,10 @@
   "icons": "resources/equip_large",
   "iconPrefix": "equip_large_",
   "textures": "resources/textures",
+  "specialSlots": {
+    "-1": "ship_equip_empty.png",
+    "-2": "ship_equip_no.png"
+  },
   "plateSize": 126,
   "iconSize": 120,
   "output": "public/assets"
