@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { clampBox, hitTest, mergeBatch } from '@/core/edit'
 import { orderBoxes } from '@/core/order'
+import { SPECIAL_SLOTS } from '@/core/library'
 import type { Box, CellInfo, EditBox, PageModel } from '@/core/types'
 import { canvasBoxes, isVisible, visibleBoxes } from '@/core/visibility'
 import { clearPages, loadPages, requestPersistent, savePages } from '@/platform/store'
@@ -233,8 +234,8 @@ let persistedOnce = false
     return opened
   }
 
-  /** 对当前页跑检测，不出候选；rect 非空时只检测该矩形 */
-  async function detect(rect: Box | null = null): Promise<number> {
+  /** 对当前页整页跑检测，不出候选 */
+  async function detect(): Promise<number> {
     const page = pageOf()
     if (!page || page.phase === 'classify' || running.value) return 0
     running.value = true
@@ -245,9 +246,8 @@ let persistedOnce = false
     try {
       await ensureReady()
       const bitmap = await decode(page.file)
-      const rectIn = rect ? clampBox(rect, page.width, page.height) : null
       stage.value = 'detect'
-      const res = await client.detect({ bitmap, rect: rectIn }, (p) => {
+      const res = await client.detect({ bitmap, rect: null }, (p) => {
         progress.value = p
       })
       bitmap.close()
@@ -259,18 +259,10 @@ let persistedOnce = false
         hidden: false,
         pinned: false,
       }))
-      if (rectIn) {
-        if (incoming.length) {
-          snapshot()
-          page.boxes = mergeBatch(page.boxes, incoming, rectIn)
-          page.batches.push({ id: nextBatch++, rect: rectIn })
-        }
-      } else {
-        snapshot()
-        page.boxes = incoming
-        page.batches.push({ id: nextBatch++, rect })
-        selected.value = null
-      }
+      snapshot()
+      page.boxes = incoming
+      page.batches.push({ id: nextBatch++, rect: null })
+      selected.value = null
       sortPage(page)
       page.phase = 'detect'
       stage.value = 'done'
@@ -410,10 +402,6 @@ let persistedOnce = false
     cancelled = true
     client.cancel()
   }
-  async function rerun(rect: Box | null): Promise<void> {
-    await detect(rect)
-  }
-
   function snapshot(): void {
     const page = pageOf()
     if (!page) return
@@ -584,7 +572,21 @@ let persistedOnce = false
   function setEquip(id: number, index: number): void {
     const rec = model.equip.find((e) => e.index === index)
     const item = find(id)
-    if (!rec || !item) return
+    if (!item) return
+    if (index < 0) {
+      if (item.cell?.index === index && item.cell.manual) return
+      snapshot()
+      item.cell = {
+        index,
+        name: SPECIAL_SLOTS[index],
+        score: item.cell?.score ?? 0,
+        margin: item.cell?.margin ?? 0,
+        top5: item.cell?.top5 ?? [],
+        manual: true,
+      }
+      return
+    }
+    if (!rec) return
     if (item.box.cls === 0 && item.cell?.index === index && item.cell.manual) return
     snapshot()
     item.box = { ...item.box, cls: 0 }
@@ -641,7 +643,6 @@ let persistedOnce = false
     undo,
     redo,
     run,
-    rerun,
     open,
     detect,
     classify,
@@ -662,3 +663,4 @@ let persistedOnce = false
     restore,
   }
 })
+

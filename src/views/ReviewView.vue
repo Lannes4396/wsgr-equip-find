@@ -36,6 +36,8 @@ import Segmented from '@/components/ui/Segmented.vue'
 import Tip from '@/components/ui/Tip.vue'
 import { useExport } from '@/composables/export'
 import { usePageBitmap } from '@/composables/pageBitmap'
+import { hintSummary, priorHints, type PriorHint } from '@/core/prior'
+import { SPECIAL_SLOTS } from '@/core/library'
 import { useToast } from '@/lib/toast'
 import type { Box, EditBox } from '@/core/types'
 import { useModelStore } from '@/stores/model'
@@ -72,10 +74,13 @@ function onMove(id: number, box: Box): void {
 }
 
 const COLORS = ['#7cc4ff', '#93a0b4', '#c1a0ff']
+/** 空格与非装备格：没有装备原图，靠分类模型的这两行认。 */
+const SLOT_MARKS = Object.entries(SPECIAL_SLOTS).map(([index, name]) => ({ index: Number(index), name }))
+/** 手指点的设备没有精确拖拽，画框只在桌面出现。 */
+const coarse = ref(typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches)
 const MODES = [
   { value: 'select', label: '选择' },
   { value: 'draw', label: '画框' },
-  { value: 'region', label: '选区重检' },
 ]
 
 const listOpen = ref(false)
@@ -89,14 +94,12 @@ const shown = computed(() =>
 const clsCounts = computed(() => [0, 1, 2].map((c) => session.boxes.filter((b) => b.box.cls === c).length))
 
 function labelOf(item: EditBox): string {
-  return item.box.cls === 0 ? (item.cell?.name ?? '未匹配装备') : model.clsLabel(item.box.cls)
+  return item.cell?.name ?? (item.box.cls === 0 ? '未匹配装备' : model.clsLabel(item.box.cls))
 }
 
 
 const sel = computed(() => session.boxes.find((b) => b.id === session.selected) ?? null)
-const stageMode = computed(() =>
-  locked.value || mode.value === 'select' ? 'view' : (mode.value as 'draw' | 'region'),
-)
+const stageMode = computed(() => (locked.value || mode.value === 'select' ? 'view' : 'draw'))
 
 const busyText = computed(() => {
   if (pickNote.value) return pickNote.value
@@ -105,7 +108,7 @@ const busyText = computed(() => {
     const pct = Math.round((p.done / Math.max(p.total, 1)) * 100)
     return p.phase === 'detect' ? `正在分析截图 ${pct}%` : `正在比对图鉴 ${pct}%`
   }
-  return mode.value === 'region' ? '选区重检…' : '识别中…'
+  return '识别中…'
 })
 const named = computed(() => session.boxes.filter((b) => b.box.cls === 0 && b.cell).length)
 const equipCount = computed(() => session.boxes.filter((b) => b.box.cls === 0).length)
@@ -113,6 +116,33 @@ const needDetect = computed(() => !!session.file && session.boxes.length === 0)
 
 /** 标注页分两步：detect 只改框，classify 只核对装备，进第二步后框锁死 */
 const locked = computed(() => session.active?.phase === 'classify')
+
+/** 按编队规则查一遍框：缺格、一格多余、不在船里、一排超过 6 艘。 */
+const priorList = computed<PriorHint[]>(() => {
+  const byBox = new Map<Box, number>()
+  for (const item of session.boxes) byBox.set(item.box, item.id)
+  return priorHints(
+    session.boxes.map((item) => item.box),
+    (b) => byBox.get(b),
+  )
+})
+const priorText = computed(() => hintSummary(priorList.value))
+const priorRects = computed(() => priorList.value.flatMap((h) => (h.rect ? [{ rect: h.rect, label: '缺格' }] : [])))
+const hintsOpen = ref(false)
+
+function focusHint(hint: PriorHint): void {
+  if (hint.boxId === undefined) return
+  session.selected = hint.boxId
+  void nextTick(() => stage.value?.fit())
+}
+
+/** 缺格的位置是先验算出来的，直接按它建一个框，比手动拖准。 */
+function fillHint(hint: PriorHint): void {
+  if (!hint.rect) return
+  const id = session.addBox(hint.rect)
+  if (id < 0) return
+  session.selected = id
+}
 
 async function runDetect(): Promise<void> {
   if (session.running) return
@@ -186,11 +216,6 @@ async function pick(files: FileList | null): Promise<void> {
   pickNote.value = null
   if (session.error) return
   if (opened) toast.ok(images.length > 1 ? `已读入 ${opened} 页，逐页检测` : '已读入，先点「检测这一页」')
-}
-
-async function onRegion(rect: Box): Promise<void> {
-  mode.value = 'select'
-  await session.detect(rect)
 }
 
 function onDraw(box: Box): void {
@@ -283,8 +308,8 @@ function onKey(ev: KeyboardEvent): void {
     }
     session.selected = null
     mode.value = 'select'
-  } else if (stageHot.value && (ev.key === 'v' || ev.key === 'd' || ev.key === 'r')) {
-    mode.value = ev.key === 'v' ? 'select' : ev.key === 'd' ? 'draw' : 'region'
+  } else if (stageHot.value && !coarse.value && (ev.key === 'v' || ev.key === 'd')) {
+    mode.value = ev.key === 'v' ? 'select' : 'draw'
   }
 }
 
@@ -432,7 +457,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
     <div class="flex min-w-0 flex-col">
       <div class="flex min-h-11 shrink-0 flex-wrap items-center gap-1.5 border-b border-line px-3 [&>*]:shrink-0 lg:gap-2">
-        <Segmented v-if="!locked" v-model="mode" :options="MODES" />
+        <Segmented v-if="!locked && !coarse" v-model="mode" :options="MODES" />
         <Button v-if="needDetect" size="sm" aria-label="检测这一页" :disabled="session.running" @click="runDetect()">
           <ScanSearch /><span class="max-sm:hidden">检测</span>
         </Button>
@@ -522,6 +547,36 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </div>
 
       <div
+        v-if="!locked && priorList.length"
+        class="flex shrink-0 items-center gap-2 border-b border-line bg-warn/8 px-3 py-1.5 text-[12px] text-warn"
+      >
+        <AlertTriangle class="size-3.5 shrink-0" />
+        <span class="min-w-0 flex-1 truncate">{{ priorText }}</span>
+        <button
+          class="shrink-0 rounded-md px-1.5 py-0.5 font-medium transition-colors hover:bg-warn/12"
+          :aria-expanded="hintsOpen"
+          @click="hintsOpen = !hintsOpen"
+        >
+          {{ hintsOpen ? '收起' : '查看' }}
+        </button>
+      </div>
+      <ul
+        v-if="!locked && hintsOpen && priorList.length"
+        class="max-h-[132px] shrink-0 overflow-y-auto border-b border-line bg-panel px-2 py-1 text-[12px]"
+      >
+        <li v-for="(h, i) in priorList" :key="i">
+          <button
+            class="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-fg-2 transition-colors hover:bg-panel-2"
+            @click="h.rect ? fillHint(h) : focusHint(h)"
+          >
+            <span class="size-1.5 shrink-0 rounded-full" :class="h.kind === 'missing' ? 'bg-warn' : 'bg-fg-3'" />
+            <span class="min-w-0 flex-1 truncate">{{ h.text }}</span>
+            <span v-if="h.rect" class="shrink-0 text-[11px] text-warn">补这一格</span>
+          </button>
+        </li>
+      </ul>
+
+      <div
         class="relative min-h-0 flex-1"
         @pointerenter="stageHot = true"
         @pointerleave="stageHot = false"
@@ -538,11 +593,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           :colors="COLORS"
           :mode="stageMode"
           :editable="!locked"
+          :hints="priorRects"
           :label="`${session.active?.file.name ?? '截图'}，共 ${session.active?.boxes.length ?? 0} 个框`"
           @commit="session.snapshot()"
           @move="onMove"
           @draw="onDraw"
-          @region="onRegion"
           @cursor="cursor = $event"
           @zoom="zoom = $event"
         />
@@ -601,7 +656,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span class="hidden items-center gap-2 whitespace-nowrap lg:flex">
             <Kbd keys="V" /> 选择
             <Kbd keys="D" /> 画框
-            <Kbd keys="R" /> 重检
             <Kbd keys="Del" /> 删除
           </span>
         </div>
@@ -646,7 +700,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <div class="flex shrink-0 items-center gap-2.5 border-b border-line px-4 py-2.5">
           <CropThumb :bitmap="bitmap" :box="sel.box" :height="30" class="shrink-0" />
           <span class="min-w-0 flex-1 text-[13px] leading-snug break-words" :class="sel.cell ? 'text-fg' : 'text-fg-3'">
-            {{ sel.box.cls === 0 ? (sel.cell?.name ?? '未匹配装备') : model.clsLabel(sel.box.cls) }}
+            {{ sel.cell?.name ?? (sel.box.cls === 0 ? '未匹配装备' : model.clsLabel(sel.box.cls)) }}
           </span>
         </div>
         <div class="shrink-0 space-y-3 border-b border-line px-4 py-3">
@@ -695,7 +749,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </div>
 
         <div class="min-h-[160px] flex-1 overflow-y-auto">
-          <template v-if="sel.box.cls === 0">
+          <template v-if="sel.box.cls !== 2">
             <div class="flex items-center justify-between px-4 pt-3">
               <span class="text-[12px] font-medium tracking-[0.08em] text-fg-3">候选</span>
               <span class="flex items-center gap-2">
@@ -703,6 +757,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 <span v-else-if="sel.cell" class="font-mono text-[11px] text-fg-3">{{ Math.round(sel.cell.score * 100) }}%</span>
                 <button class="-mr-2 inline-flex h-7 items-center rounded-md px-2 text-[12px] font-medium text-accent transition-colors hover:bg-accent/8 coarse:h-9" @click="pickerOpen = true">从图鉴选择</button>
               </span>
+            </div>
+
+            <div class="mt-1.5 flex gap-1 px-2">
+              <button
+                v-for="slot in SLOT_MARKS"
+                :key="slot.index"
+                class="inline-flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border px-2 text-[12px] transition-colors coarse:h-9"
+                :class="
+                  sel.cell?.index === slot.index
+                    ? 'border-line-2 bg-panel-2 text-fg'
+                    : 'border-line text-fg-3 hover:border-line-2 hover:text-fg-2'
+                "
+                :aria-pressed="sel.cell?.index === slot.index"
+                @click="session.setEquip(sel!.id, slot.index)"
+              >
+                <EquipIcon :index="slot.index" :name="slot.name" :size="18" />
+                <span class="truncate">{{ slot.name }}</span>
+              </button>
             </div>
 
             <div v-if="sel.cell" class="mt-1.5 space-y-0.5 px-2">

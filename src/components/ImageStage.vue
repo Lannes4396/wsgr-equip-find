@@ -8,13 +8,14 @@ const props = withDefaults(
     bitmap: ImageBitmap | null
     boxes: Array<EditBox & { n?: number }>
     selected?: number | null
-    mode?: 'view' | 'draw' | 'region'
+    mode?: 'view' | 'draw'
     editable?: boolean
     colors?: string[]
     label?: string
-    /** 分数低于这个值的框淡显（显示阈值只管列表，画布仍然画出来） */
+    /** 按先验推算出来的位置，只画虚线，不是框。 */
+    hints?: Array<{ rect: Box; label?: string }>
   }>(),
-  { selected: null, mode: 'view', editable: true, colors: () => ['#7cc4ff', '#93a0b4', '#c1a0ff'], label: '' },
+  { selected: null, mode: 'view', editable: true, colors: () => ['#7cc4ff', '#93a0b4', '#c1a0ff'], label: '', hints: () => [] },
 )
 
 const emit = defineEmits<{
@@ -22,7 +23,6 @@ const emit = defineEmits<{
   commit: []
   move: [number, Box]
   draw: [Box]
-  region: [Box]
   cursor: [{ x: number; y: number } | null]
   zoom: [number]
   context: [{ x: number; y: number }]
@@ -78,7 +78,7 @@ function render(): void {
   const css = getComputedStyle(document.documentElement)
   const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
   const stageLine = token('--stage-line', 'rgba(0,0,0,0.12)')
-  const accent = token('--accent', '#2563eb')
+  const warn = token('--warn', '#a3480a')
   const ok = token('--ok', '#0f9d6a')
   const labelInk = token('--stage-label', '#05121c')
 
@@ -153,8 +153,28 @@ function render(): void {
     }
   })
 
+  if (props.hints.length) {
+    g.strokeStyle = warn
+    g.setLineDash([5 * s, 4 * s])
+    g.lineWidth = 1.3 * s
+    g.globalAlpha = 0.9
+    for (const hint of props.hints) {
+      const r = hint.rect
+      g.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0)
+      if (hint.label) {
+        const fs = 10 * s
+        g.font = `600 ${fs}px 'Cascadia Mono', Consolas, monospace`
+        g.fillStyle = warn
+        g.textBaseline = 'middle'
+        g.fillText(hint.label, r.x0 + 3 * s, r.y0 + fs)
+      }
+    }
+    g.setLineDash([])
+    g.globalAlpha = 1
+  }
+
   if (pending) {
-    const tint = props.mode === 'region' ? accent : ok
+    const tint = ok
     g.strokeStyle = tint
     g.fillStyle = tint
     g.globalAlpha = 0.1
@@ -265,14 +285,6 @@ function onPointerDown(ev: PointerEvent): void {
   canvas.value?.setPointerCapture(ev.pointerId)
   ev.preventDefault()
 
-  if (props.mode === 'region') {
-    emit('update:selected', null)
-    const s = toInside(p)
-    pending = { x0: s.x, y0: s.y, x1: s.x, y1: s.y, score: 0, cls: 0 }
-    render()
-    return
-  }
-
   if (props.mode === 'draw') {
     emit('update:selected', null)
     const s = toInside(p)
@@ -362,10 +374,7 @@ function onPointerUp(ev?: PointerEvent): void {
   if (pending) {
     const r = pending
     pending = null
-    if (r.x1 - r.x0 >= minSide && r.y1 - r.y0 >= minSide) {
-      if (props.mode === 'region') emit('region', r)
-      else emit('draw', r)
-    }
+    if (r.x1 - r.x0 >= minSide && r.y1 - r.y0 >= minSide) emit('draw', r)
     render()
   }
   drag = null

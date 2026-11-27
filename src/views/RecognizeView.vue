@@ -55,6 +55,8 @@ const MODES = [
   { value: 'view', label: '查看' },
   { value: 'draw', label: '补检' },
 ]
+/** 手画框要精确拖拽，手指点的设备不提供这一项。 */
+const coarse = ref(typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches)
 
 const equipCount = computed(() => session.visible.filter((b) => b.box.cls === 0).length)
 
@@ -125,11 +127,8 @@ const modelMb = computed(() => (model.totalBytes ? Math.round(model.totalBytes /
 const errorText = computed(() => session.error ?? model.error ?? null)
 
 const emptyHint = computed(() => {
-  if (!session.boxes.length)
-    return {
-      lead: '这张图里没有找到装备格。',
-      tail: '右键点可疑位置可强制显示低分框，或切到「补检」手动画框。',
-    }
+  const manual = coarse.value ? '右键点可疑位置可强制显示低分框。' : '右键点可疑位置可强制显示低分框，或切到「补检」手动画框。'
+  if (!session.boxes.length) return { lead: '这张图里没有找到装备格。', tail: manual }
   if (session.boxes.every((b) => b.hidden))
     return { lead: `这 ${session.boxes.length} 个框都被隐藏了。`, tail: '点上面的「全部显示」即可恢复。' }
   return {
@@ -458,8 +457,8 @@ onBeforeUnmount(() => {
 
         <div class="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-3 p-3">
           <div class="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-line bg-panel/90 p-1 shadow-float backdrop-blur">
-            <Segmented v-model="mode" :options="MODES" />
-            <span class="mx-0.5 h-4 w-px bg-line" />
+            <Segmented v-if="!coarse" v-model="mode" :options="MODES" />
+            <span v-if="!coarse" class="mx-0.5 h-4 w-px bg-line" />
             <Tip text="适应窗口">
               <Button variant="ghost" size="icon-xs" aria-label="适应窗口" @click="stage?.fit()"><Maximize /></Button>
             </Tip>
