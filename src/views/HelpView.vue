@@ -1,50 +1,34 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Download, Github, Images, MousePointer2, ScanSearch, Sparkles } from 'lucide-vue-next'
+import { Github } from 'lucide-vue-next'
 import Kbd from '@/components/ui/Kbd.vue'
 import { useModelStore } from '@/stores/model'
 
 const model = useModelStore()
 const version = computed(() => model.manifest?.version.slice(0, 8) ?? '—')
 
-const steps = [
+const errors = [
   {
-    icon: ScanSearch,
-    title: '放截图',
-    body: '拖入、粘贴或选择游戏截图。检测与分类都在本机浏览器完成，图片不会上传。',
+    show: '「连不上资源站」「下载没完成（HTTP …）」「下载的文件不完整」',
+    fix: '点「重新加载」。反复失败就换一个网络。',
   },
+  { show: '「没找到 manifest.json」', fix: '联系维护者。' },
+  { show: '「这个浏览器缺少 OffscreenCanvas」', fix: '换新版 Chrome、Edge 或 Safari。' },
+  { show: '「这张图片打不开」', fix: '转成 PNG 或 JPG 再放。' },
+  { show: '「这张图是 W×H，超过上限」', fix: '只截需要的那一块再放。' },
   {
-    icon: Images,
-    title: '看清单',
-    body: '每行并排放截图抠图与该格匹配到的图鉴图标，名称与稀有度在右侧。点开条目可以改装备或隐藏这一格。',
+    show: '清单里少了格，或混进不是装备的格',
+    fix: '用没缩放过的原图。桌面可在预测图上右键补检，或切到「补检」拖出缺的那块重新识别。',
   },
-  {
-    icon: Download,
-    title: '发出去',
-    body: '把原图、编号与名称合成一张图片。',
-  },
+  { show: '「改动没能存进这台设备」', fix: '先导出数据集，再清理浏览器存储。' },
 ]
 
 const review = [
-  '导入截图只把图读进来，不跑模型。',
-  '第一步定框：点「检测这一页」，得到装备格、非装备格与容器三类框；框可以拖动、新建、删改类别。',
-  '第二步核对装备：点「开始分类」，每格给出候选，点一下即改成那件；候选里含「空」与「不是装备」，分类模型的判断就在最前面。',
-  '进入第二步后框就锁住了；要改框，点「回到检测」，这一轮的预标结果作废，改完重新开始分类。',
-  '框与编队规则不一致时，工具条下面会列出来：缺了几格、哪个框里的格数不对、哪些装备格不在船里、哪一排超过 6 艘。缺的格子在画布上用虚线标出位置，在列表里点一下就会补上这个框。',
-]
-
-const mouse = [
-  { keys: '左键', text: '选中列表里的框；空白处拖动平移画布' },
-  { keys: '右键框', text: '隐藏这个框；再右键同一位置恢复（含被阈值滤掉的框）' },
-  { keys: '右键空白', text: '在点击处补检一小块，补上漏掉的框' },
-  { keys: '滚轮', text: '以指针为中心缩放' },
-  { keys: 'Esc', text: '关闭当前详情或弹层' },
-]
-
-const touch = [
-  { keys: '双指捏合', text: '缩放画布' },
-  { keys: '单指拖空白', text: '平移画布' },
-  { keys: '点条目', text: '打开详情，改装备或隐藏这一格' },
+  '导入截图只读图，不跑模型；可一次导入多张，每张一页。',
+  '点「检测这一页」得到装备格、非装备格与容器三类框；框可拖动、新建、删改类别。',
+  '点「开始分类」，每格给出候选，点一下即改成那件；候选含「空」与「不是装备」。',
+  '分类后框锁住。要改框就点「回到检测」，这一轮预标作废，改完重新分类。',
+  '框与编队规则不一致时，工具条下面列出：缺了几格、哪个框里格数不对、哪些装备格不在船里、哪一排超过 6 艘。缺的格子在画布上用虚线标出，点列表里的「补这一格」即补上。',
 ]
 
 const shortcuts = [
@@ -56,29 +40,10 @@ const shortcuts = [
   { keys: 'Space', text: '临时平移画布' },
 ]
 
-const notes = [
-  {
-    title: '按舰船分节',
-    body: '一艘船上的装备排成一节，节标题写「舰船N」。图中不止一个舰队时（换行即新舰队），节标题连舰队一起写「舰队M · 舰船N」；编号仍然整张图连续。',
-  },
-  {
-    title: '阈值只管显示',
-    body: '阈值只决定列表列哪些格，不改识别结果；被滤掉的框仍画在预测图上，右键可以单独显示。',
-  },
-  {
-    title: '「手动」表示人工指定',
-    body: '手动改过装备的格子标「手动」，之后不再给出候选。',
-  },
-  {
-    title: '删除可撤销',
-    body: '删掉的条目可以撤销（Ctrl Z），重做是 Ctrl Shift Z。',
-  },
-]
-
 const layout = [
-  { path: 'pages/<页名>.png', text: '原图，文件名保持不变' },
+  { path: 'pages/<页名>.png', text: '原图' },
   { path: 'labels/<页名>.txt', text: '每行 cls cx cy w h，按整页宽高归一化' },
-  { path: 'cells/<页名>/<序号>.png', text: '装备格裁剪' },
+  { path: 'cells/<页名>/<序号>.png', text: '装备格抠图' },
   { path: 'cells_gt.json', text: '每张抠图对应哪件装备' },
 ]
 
@@ -98,108 +63,106 @@ const repos = [
 
 <template>
   <div class="mx-auto h-full max-w-190 overflow-y-auto px-8 py-10">
-    <div class="flex items-center gap-2 text-[12px] text-fg-3">
-      <Sparkles class="size-3.5 text-accent" />
-      全部推理在本机完成
-    </div>
-    <h1 class="mt-2 text-[26px] font-semibold tracking-tight">使用说明</h1>
-    <p class="mt-2 max-w-140 text-[13px] leading-relaxed text-fg-3">
-      清单按格子顺序编号，与预测图上的数字对应。清单图可以直接发给别人，对方不需要打开本页。
-    </p>
+    <h1 class="text-[26px] font-semibold tracking-tight">使用说明</h1>
 
-    <section class="mt-10">
-      <h2 class="text-[12px] font-medium tracking-[0.08em] text-accent">给使用者</h2>
-      <div class="mt-3 grid gap-3 sm:grid-cols-3">
-        <div v-for="step in steps" :key="step.title" class="rounded-xl border border-line bg-panel/70 p-4">
-          <div class="grid size-8 place-items-center rounded-lg border border-line bg-panel">
-            <component :is="step.icon" class="size-4 text-accent" />
-          </div>
-          <p class="mt-3 text-[13px] font-medium">{{ step.title }}</p>
-          <p class="mt-1.5 text-[13px] leading-relaxed text-fg-3">{{ step.body }}</p>
-        </div>
-      </div>
+    <section class="mt-8">
+      <h2 class="text-[13px] font-semibold">识别</h2>
+      <ul class="mt-2 max-w-140 space-y-1.5 text-[13px] leading-relaxed text-fg-2">
+        <li>放图：拖进页面、按 <Kbd keys="Ctrl V" /> 粘贴，或点「选择图片」。手机点「选择图片」从相册选。PNG、JPG、WebP。</li>
+        <li>不用点开始，图放进来就跑；页面中间显示进度，可以取消。</li>
+        <li>一次一张；多张图用标注页导入。</li>
+      </ul>
+    </section>
 
-      <div class="mt-6 grid gap-6 sm:grid-cols-[1fr_1.1fr]">
-        <section>
-          <h3 class="text-[12px] font-medium tracking-[0.08em] text-fg-3">鼠标</h3>
-          <div class="mt-3 divide-y divide-line/60 rounded-xl border border-line bg-panel/70">
-            <div v-for="s in mouse" :key="s.keys" class="flex items-center justify-between gap-3 px-3.5 py-2">
-              <span class="text-[13px] text-fg-2">{{ s.text }}</span>
-              <span class="shrink-0 font-mono text-[11px] text-fg-3">{{ s.keys }}</span>
-            </div>
-          </div>
-        </section>
+    <section class="mt-7">
+      <h2 class="text-[13px] font-semibold">改错</h2>
+      <ul class="mt-2 max-w-140 space-y-1.5 text-[13px] leading-relaxed text-fg-2">
+        <li>点清单里的一行，详情里点候选即改；候选里没有，按名称搜，或按星级筛。</li>
+        <li>不是装备点「不是装备」，空槽点「空」。</li>
+        <li>点「隐藏这一格」清单里不再列；点「已隐藏 N 格 · 全部显示」恢复。</li>
+        <li>按 <Kbd keys="Ctrl Z" /> 撤销，<Kbd keys="Ctrl Shift Z" /> 重做（<Kbd keys="Ctrl Y" /> 同）。</li>
+        <li>「保存清单图」把原图、框、编号与名称存成 PNG；手机上这个按钮叫「分享图片」。</li>
+      </ul>
+    </section>
 
-        <section>
-          <h3 class="text-[12px] font-medium tracking-[0.08em] text-fg-3">触屏</h3>
-          <div class="mt-3 divide-y divide-line/60 rounded-xl border border-line bg-panel/70">
-            <div v-for="s in touch" :key="s.keys" class="flex items-center justify-between gap-3 px-3.5 py-2">
-              <span class="text-[13px] text-fg-2">{{ s.text }}</span>
-              <span class="shrink-0 font-mono text-[11px] text-fg-3">{{ s.keys }}</span>
-            </div>
-          </div>
-        </section>
-      </div>
+    <section class="mt-7">
+      <h2 class="text-[13px] font-semibold">预测图</h2>
+      <ul class="mt-2 max-w-140 space-y-1.5 text-[13px] leading-relaxed text-fg-2">
+        <li>右键框：隐藏这一格；右键同一位置：恢复。</li>
+        <li>滚轮或双指缩放，拖空白处平移，<Kbd keys="Esc" /> 关详情。</li>
+      </ul>
+    </section>
 
-      <h3 class="mt-6 text-[12px] font-medium tracking-[0.08em] text-fg-3">结果页怎么读</h3>
-      <div class="mt-3 grid gap-2 rounded-xl border border-line bg-panel/70 p-3.5 sm:grid-cols-2">
-        <div v-for="note in notes" :key="note.title">
-          <p class="text-[13px] font-medium text-fg-2">{{ note.title }}</p>
-          <p class="mt-0.5 text-[12px] leading-relaxed text-fg-3">{{ note.body }}</p>
-        </div>
+    <section class="mt-7">
+      <h2 class="text-[13px] font-semibold">首次打开</h2>
+      <p class="mt-2 max-w-140 text-[13px] leading-relaxed text-fg-2">
+        首次打开要先下载模型与图鉴，之后走浏览器缓存。下载失败点「重新加载」。
+      </p>
+    </section>
+
+    <section class="mt-7">
+      <h2 class="text-[13px] font-semibold">出错怎么办</h2>
+      <div class="mt-2 overflow-hidden rounded-xl border border-line">
+        <table class="w-full border-collapse text-[13px]">
+          <thead class="bg-panel-2/60 text-[12px] text-fg-3">
+            <tr>
+              <th class="w-[45%] px-3 py-2 text-left font-medium">页面显示</th>
+              <th class="px-3 py-2 text-left font-medium">处理</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line/60 bg-panel/70">
+            <tr v-for="e in errors" :key="e.show">
+              <td class="px-3 py-2 align-top text-fg-2">{{ e.show }}</td>
+              <td class="px-3 py-2 align-top text-fg-3">{{ e.fix }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
 
     <section class="mt-10 border-t border-line pt-8">
-      <h2 class="text-[12px] font-medium tracking-[0.08em] text-warn">给维护者</h2>
-      <p class="mt-3 max-w-140 text-[13px] leading-relaxed text-fg-3">
-        标注页面向维护者：三类框都可见可编辑，可整文件夹导入，用来检查漏框、多余框与类别错。
-      </p>
-      <div class="mt-6 grid gap-6 sm:grid-cols-[1fr_1.1fr]">
+      <h2 class="text-[13px] font-semibold text-warn">标注页（维护者）</h2>
+      <ol class="mt-2 space-y-1.5 text-[13px] leading-relaxed text-fg-2">
+        <li v-for="(step, i) in review" :key="step" class="flex gap-2">
+          <span class="font-mono text-[11px] text-accent">{{ i + 1 }}</span>
+          <span>{{ step }}</span>
+        </li>
+      </ol>
+      <div class="mt-5 grid gap-6 sm:grid-cols-2">
         <section>
-          <h3 class="text-[12px] font-medium tracking-[0.08em] text-fg-3">标注页的两步</h3>
-          <ol class="mt-3 space-y-2 rounded-xl border border-line bg-panel/70 p-3.5">
-            <li v-for="(step, i) in review" :key="step" class="flex gap-2 text-[13px] leading-relaxed text-fg-2">
-              <span class="font-mono text-[11px] text-accent">{{ i + 1 }}</span>
-              <span>{{ step }}</span>
-            </li>
-          </ol>
-          <div class="mt-3 divide-y divide-line/60 rounded-xl border border-line bg-panel/70">
+          <h3 class="text-[12px] font-medium text-fg-3">按键</h3>
+          <div class="mt-2 divide-y divide-line/60 rounded-xl border border-line bg-panel/70">
             <div v-for="s in shortcuts" :key="s.keys" class="flex items-center justify-between px-3.5 py-2">
               <span class="text-[13px] text-fg-2">{{ s.text }}</span>
               <Kbd :keys="s.keys" />
             </div>
           </div>
-          <p class="mt-2 text-[12px] leading-relaxed text-fg-3">
-            V、D、R 需指针在画布上；Del 需先选中框。
-          </p>
+          <p class="mt-1.5 text-[12px] leading-relaxed text-fg-3">V、D 需指针在画布上；Del 需先选中框。</p>
         </section>
 
         <section>
-          <h3 class="flex items-center gap-1.5 text-[12px] font-medium tracking-[0.08em] text-fg-3">
-            <MousePointer2 class="size-3.5" />测试集导出结构
-          </h3>
-          <div class="mt-3 grid gap-2 rounded-xl border border-line bg-panel/70 p-3.5">
+          <h3 class="text-[12px] font-medium text-fg-3">导出结构</h3>
+          <div class="mt-2 grid gap-2 rounded-xl border border-line bg-panel/70 p-3.5">
             <div v-for="row in layout" :key="row.path">
               <code class="font-mono text-[12px] text-accent">{{ row.path }}</code>
               <p class="mt-0.5 text-[12px] leading-relaxed text-fg-3">{{ row.text }}</p>
             </div>
           </div>
-          <p class="mt-2 text-[12px] leading-relaxed text-fg-3">
-            类别索引 0 为装备格，1 为非装备格，2 为容器。一个包里同时有这两组：pages 与 labels 训练检测模型，cells 与 cells_gt.json 训练匹配模型。装备格都指定了装备才能导出。
+          <p class="mt-1.5 text-[12px] leading-relaxed text-fg-3">
+            类别索引 0 为装备格，1 为非装备格，2 为容器。装备格都指定了装备才能导出。
           </p>
         </section>
       </div>
     </section>
 
     <section class="mt-10 border-t border-line pt-8">
-      <h2 class="flex items-center gap-1.5 text-[12px] font-medium tracking-[0.08em] text-fg-3">
+      <h2 class="flex items-center gap-1.5 text-[13px] font-semibold">
         <Github class="size-3.5" />源码与模型
       </h2>
-      <p class="mt-3 max-w-140 text-[13px] leading-relaxed text-fg-3">
+      <p class="mt-2 max-w-140 text-[13px] leading-relaxed text-fg-3">
         网页与模型是两个仓库，都在 GitHub 上公开。用得上就在仓库页面点一下 Star。
       </p>
-      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+      <div class="mt-3 grid gap-3 sm:grid-cols-2">
         <a
           v-for="repo in repos"
           :key="repo.name"
@@ -218,8 +181,6 @@ const repos = [
       <span>模型版本 {{ version }}</span>
       <span class="text-fg-3/40">·</span>
       <span>图鉴 {{ model.equip.length }} 件</span>
-      <span class="text-fg-3/40">·</span>
-      <span>识别与分类均在浏览器本地完成</span>
     </footer>
   </div>
 </template>

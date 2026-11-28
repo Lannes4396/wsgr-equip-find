@@ -183,9 +183,11 @@ export async function renderShare(bitmap: ImageBitmap, rows: ShareRow[]): Promis
 
   const host =
     typeof location === 'undefined' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : location.host
-  g.fillStyle = '#5f6b7a'
-  g.font = "11.5px 'Segoe UI', system-ui, sans-serif"
-  g.fillText(host ? `${host} · 本地识别，图片未上传` : '本地识别，图片未上传', px, height - PAD - 4)
+  if (host) {
+    g.fillStyle = '#5f6b7a'
+    g.font = "11.5px 'Segoe UI', system-ui, sans-serif"
+    g.fillText(host, px, height - PAD - 4)
+  }
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('导出图片失败'))), 'image/png')

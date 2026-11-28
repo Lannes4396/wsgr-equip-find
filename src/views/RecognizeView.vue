@@ -13,7 +13,6 @@ import {
   Plus,
   Redo2,
   Share2,
-  ShieldCheck,
   Trash2,
   Undo2,
   Upload,
@@ -378,7 +377,7 @@ onBeforeUnmount(() => {
         <span class="text-[11px] font-medium tracking-[0.24em] text-fg-3">WSGR 装备识别</span>
         <h1 class="mt-4 text-center text-[34px] font-semibold leading-tight tracking-tight">装备清单识别</h1>
         <p class="mt-3 max-w-lg text-center text-[15px] leading-relaxed text-fg-2">
-          按格子顺序编号，列出每格装备名。截图不上传。
+          按格子顺序编号，列出每格装备名。
         </p>
 
         <button
@@ -391,6 +390,7 @@ onBeforeUnmount(() => {
             <ImagePlus class="size-4 text-accent" />拖入截图，或点击选择
           </span>
           <span class="mt-1.5 block text-[13px] text-fg-3">PNG、JPG、WebP</span>
+          <span class="mt-1 block text-[12px] text-fg-3">识别在这台设备上完成，截图不会上传</span>
           <span class="mt-1 block text-[12px] text-fg-3">
             {{ modelMb ? `首次打开需要下载约 ${modelMb} MB，之后从缓存读取` : '首次打开需要下载模型与图鉴，之后从缓存读取' }}
           </span>
@@ -401,12 +401,7 @@ onBeforeUnmount(() => {
           <span class="coarse:hidden">也可以按 <Kbd keys="Ctrl V" /> 粘贴</span>
         </div>
 
-        <div class="mt-8 grid w-full grid-cols-1 gap-3 sm:mt-12 sm:grid-cols-3">
-          <div class="rounded-xl border border-line bg-panel/70 px-4 py-3.5">
-            <ShieldCheck class="size-4 text-accent" />
-            <p class="mt-2 text-[13px] font-medium">不上传截图</p>
-            <p class="mt-0.5 text-[12px] leading-relaxed text-fg-3">识别在这台设备上完成，图片不出本机</p>
-          </div>
+        <div class="mt-8 grid w-full grid-cols-1 gap-3 sm:mt-12 sm:grid-cols-2">
           <div class="rounded-xl border border-line bg-panel/70 px-4 py-3.5">
             <ListOrdered class="size-4 text-accent" />
             <p class="mt-2 text-[13px] font-medium">按格子编号</p>
