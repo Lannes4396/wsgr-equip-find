@@ -81,6 +81,19 @@ const layout = [
   { path: 'cells/<页名>/<序号>.png', text: '装备格裁剪' },
   { path: 'cells_gt.json', text: '每张抠图对应哪件装备' },
 ]
+
+const repos = [
+  {
+    name: 'zjsnr-equip-find',
+    href: 'https://github.com/Lannes4396/zjsnr-equip-find',
+    body: '这个网页：识别、标注、数据集导出。',
+  },
+  {
+    name: 'equip-find-model',
+    href: 'https://github.com/Lannes4396/equip-find-model',
+    body: '模型训练：数据、训练脚本与导出的权重。',
+  },
+]
 </script>
 
 <template>
@@ -179,21 +192,34 @@ const layout = [
       </div>
     </section>
 
+    <section class="mt-10 border-t border-line pt-8">
+      <h2 class="flex items-center gap-1.5 text-[12px] font-medium tracking-[0.08em] text-fg-3">
+        <Github class="size-3.5" />源码与模型
+      </h2>
+      <p class="mt-3 max-w-140 text-[13px] leading-relaxed text-fg-3">
+        网页与模型是两个仓库，都在 GitHub 上公开。用得上就在仓库页面点一下 Star。
+      </p>
+      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+        <a
+          v-for="repo in repos"
+          :key="repo.name"
+          :href="repo.href"
+          target="_blank"
+          rel="noreferrer"
+          class="rounded-xl border border-line bg-panel/70 p-3.5 transition-colors hover:border-accent/40 hover:bg-panel coarse:min-h-14"
+        >
+          <p class="font-mono text-[12px] text-accent">{{ repo.name }}</p>
+          <p class="mt-1 text-[12px] leading-relaxed text-fg-3">{{ repo.body }}</p>
+        </a>
+      </div>
+    </section>
+
     <footer class="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-4 text-[11px] text-fg-3">
       <span>模型版本 {{ version }}</span>
       <span class="text-fg-3/40">·</span>
       <span>图鉴 {{ model.equip.length }} 件</span>
       <span class="text-fg-3/40">·</span>
       <span>识别与分类均在浏览器本地完成</span>
-      <span class="text-fg-3/40">·</span>
-      <a
-        class="inline-flex items-center gap-1 transition-colors hover:text-fg-2 coarse:min-h-6"
-        href="https://github.com/Lannes4396/zjsnr-equip-find"
-        target="_blank"
-        rel="noreferrer"
-      >
-        <Github class="size-3.5" />源码仓库
-      </a>
     </footer>
   </div>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { PenLine } from 'lucide-vue-next'
+import { Github, PenLine } from 'lucide-vue-next'
 import BootGate from './components/BootGate.vue'
 import ModelStatus from './components/ModelStatus.vue'
 import ToastHost from './components/ui/ToastHost.vue'
@@ -13,6 +13,7 @@ const session = useSessionStore()
 const model = useModelStore()
 /** 资源没就绪时整页挡在开屏后面，键盘与指针都进不来。 */
 const busy = computed(() => model.state !== 'ready')
+const REPO = 'https://github.com/Lannes4396/zjsnr-equip-find'
 const nav = [
   { to: '/', label: '识别' },
   { to: '/help', label: '帮助' },
@@ -55,6 +56,16 @@ onMounted(() => {
       </nav>
 
       <div class="ml-auto flex items-center gap-2 sm:gap-3">
+        <a
+          class="hidden size-9 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-panel-2 hover:text-fg-2 sm:grid"
+          :href="REPO"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="在 GitHub 上打开网页仓库"
+          title="网页仓库，点 Star 可以让更多人看到"
+        >
+          <Github class="size-3.5" />
+        </a>
         <RouterLink
           to="/review"
           class="grid size-9 shrink-0 place-items-center rounded-lg text-[13px] transition-colors hover:bg-panel-2 hover:text-fg-2 active:opacity-90 sm:flex sm:size-auto sm:items-center sm:gap-1.5 sm:px-2 sm:py-1"
@@ -75,4 +86,5 @@ onMounted(() => {
     <BootGate />
   </div>
 </template>
+
 
