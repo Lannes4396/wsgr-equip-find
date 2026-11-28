@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { PenLine } from 'lucide-vue-next'
+import BootGate from './components/BootGate.vue'
 import ModelStatus from './components/ModelStatus.vue'
 import ToastHost from './components/ui/ToastHost.vue'
+import { useModelStore } from './stores/model'
 import { useSessionStore } from './stores/session'
 
 const route = useRoute()
 const session = useSessionStore()
+const model = useModelStore()
+/** 资源没就绪时整页挡在开屏后面，键盘与指针都进不来。 */
+const busy = computed(() => model.state !== 'ready')
 const nav = [
   { to: '/', label: '识别' },
   { to: '/help', label: '帮助' },
@@ -20,7 +25,10 @@ onMounted(() => {
 
 <template>
   <div class="flex h-full flex-col">
-    <header class="flex h-15 shrink-0 items-center gap-4 border-b border-line bg-panel px-4 sm:gap-8 sm:px-6">
+    <header
+      :inert="busy"
+      class="flex h-15 shrink-0 items-center gap-4 border-b border-line bg-panel px-4 sm:gap-8 sm:px-6"
+    >
       <RouterLink to="/" class="flex shrink-0 items-center gap-3">
         <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-accent text-white shadow-raise">
           <svg viewBox="0 0 16 16" class="size-4" fill="currentColor" aria-hidden="true">
@@ -60,9 +68,11 @@ onMounted(() => {
       </div>
     </header>
 
-    <main class="min-h-0 flex-1">
+    <main :inert="busy" class="min-h-0 flex-1">
       <RouterView />
     </main>
     <ToastHost />
+    <BootGate />
   </div>
 </template>
+
