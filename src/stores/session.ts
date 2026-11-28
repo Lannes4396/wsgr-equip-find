@@ -168,7 +168,7 @@ let persistedOnce = false
     try {
       bitmap = await createImageBitmap(file)
     } catch {
-      throw new Error('这张图片打不开，可能是不支持的格式（例如 HEIC），换成 PNG/JPG 截图试试')
+      throw new Error('这张图片打不开，可能是不支持的格式（例如 HEIC），换成 PNG 或 JPG 截图')
     }
     const w = bitmap.width
     const h = bitmap.height

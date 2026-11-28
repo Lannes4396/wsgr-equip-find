@@ -7,7 +7,6 @@ import {
   ChevronDown,
   Download,
   ImagePlus,
-  ListOrdered,
   Maximize,
   Minus,
   Plus,
@@ -126,13 +125,13 @@ const modelMb = computed(() => (model.totalBytes ? Math.round(model.totalBytes /
 const errorText = computed(() => session.error ?? model.error ?? null)
 
 const emptyHint = computed(() => {
-  const manual = coarse.value ? '右键点可疑位置可强制显示低分框。' : '右键点可疑位置可强制显示低分框，或切到「补检」手动画框。'
+  const manual = coarse.value ? '右键点画布上的格子，可以强制列进清单。' : '右键点画布上的格子，可以强制列进清单；也可以切到「补检」自己画一块。'
   if (!session.boxes.length) return { lead: '这张图里没有找到装备格。', tail: manual }
   if (session.boxes.every((b) => b.hidden))
     return { lead: `这 ${session.boxes.length} 个框都被隐藏了。`, tail: '点上面的「全部显示」即可恢复。' }
   return {
-    lead: `这 ${session.boxes.length} 个框都没到显示阈值。`,
-    tail: '它们仍画在预测图上；把阈值调低即可在列表里看到。',
+    lead: `这 ${session.boxes.length} 个框都没进「显示多少」的范围。`,
+    tail: '它们仍画在预测图上；把「显示多少」往左拖即可列出来。',
   }
 })
 
@@ -188,7 +187,6 @@ async function start(file: File): Promise<void> {
     toast.info('正在识别，等这张处理完再换')
     return
   }
-  if (file.size > 20 * 1024 * 1024) toast.info('图片比较大，识别会慢一些')
   await session.run(file, null, false, true)
 }
 
@@ -374,11 +372,7 @@ onBeforeUnmount(() => {
 
       <div class="relative h-full overflow-y-auto">
         <div class="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center px-8 py-10">
-        <span class="text-[11px] font-medium tracking-[0.24em] text-fg-3">WSGR 装备识别</span>
-        <h1 class="mt-4 text-center text-[34px] font-semibold leading-tight tracking-tight">装备清单识别</h1>
-        <p class="mt-3 max-w-lg text-center text-[15px] leading-relaxed text-fg-2">
-          按格子顺序编号，列出每格装备名。
-        </p>
+        <h1 class="text-center text-[34px] font-semibold leading-tight tracking-tight">装备清单识别</h1>
 
         <button
           class="group mt-8 w-full rounded-2xl border-2 border-dashed border-line-2 bg-panel/85 px-5 py-10 text-center transition hover:-translate-y-0.5 hover:border-accent/55 hover:bg-panel hover:shadow-drop sm:px-10 sm:py-12"
@@ -401,18 +395,6 @@ onBeforeUnmount(() => {
           <span class="coarse:hidden">也可以按 <Kbd keys="Ctrl V" /> 粘贴</span>
         </div>
 
-        <div class="mt-8 grid w-full grid-cols-1 gap-3 sm:mt-12 sm:grid-cols-2">
-          <div class="rounded-xl border border-line bg-panel/70 px-4 py-3.5">
-            <ListOrdered class="size-4 text-accent" />
-            <p class="mt-2 text-[13px] font-medium">按格子编号</p>
-            <p class="mt-0.5 text-[12px] leading-relaxed text-fg-3">与游戏内的格子顺序一致</p>
-          </div>
-          <div class="rounded-xl border border-line bg-panel/70 px-4 py-3.5">
-            <Share2 class="size-4 text-accent" />
-            <p class="mt-2 text-[13px] font-medium">导出清单图</p>
-            <p class="mt-0.5 text-[12px] leading-relaxed text-fg-3">另存为带编号与名称的图片</p>
-          </div>
-        </div>
         </div>
       </div>
     </div>
@@ -581,17 +563,8 @@ onBeforeUnmount(() => {
                     >
                       {{ row.item.box.cls === 1 ? '不是装备' : (row.item.cell?.name ?? '未匹配') }}
                     </span>
-                    <span
-                      v-if="row.item.box.cls === 0 && row.item.cell?.manual"
-                      class="shrink-0 rounded-sm bg-panel-2 px-1.5 py-0.5 text-[11px] font-medium text-fg-3"
-                    >
-                      手动
-                    </span>
                   </span>
                   <span v-if="stars(row.item.cell?.index)" class="mt-0.5 block text-[12px] text-warn">{{ stars(row.item.cell?.index) }}</span>
-                  <span v-if="row.item.box.cls === 0 && row.item.cell?.manual" class="mt-0.5 block truncate text-[11px] text-fg-3">
-                    从图鉴手动指定
-                  </span>
                 </span>
               </button>
 

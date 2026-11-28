@@ -56,7 +56,7 @@ const size = computed(() => (model.totalBytes ? (model.totalBytes / 2 ** 20).toF
             <span>{{ pct }}%</span>
           </div>
           <p class="mt-6 text-[12px] leading-relaxed text-fg-3">
-            模型与图鉴要在本机加载，下载后存在浏览器缓存里，之后打开不再下载。
+            模型与图鉴要在本机加载，之后从浏览器缓存读取。
           </p>
         </template>
       </div>

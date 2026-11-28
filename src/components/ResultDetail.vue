@@ -65,10 +65,7 @@ const similar = computed(() => {
         <div class="min-w-28 flex-1">
           <template v-if="item.box.cls === 0">
             <p v-if="stars(item.cell?.index)" class="whitespace-nowrap text-[11px] text-fg-3">{{ stars(item.cell?.index) }}</p>
-            <p v-if="item.cell?.manual" class="mt-1 font-mono text-[11px] text-fg-3">从图鉴手动指定</p>
-            <p v-if="!item.cell?.name" class="mt-1 text-[11px] leading-relaxed text-fg-3">
-              没匹配到装备：从下面挑一件，或从图鉴里选；这格不是装备就点「不是装备」。
-            </p>
+            <p v-if="!item.cell?.name" class="mt-1 text-[11px] leading-relaxed text-fg-3">没匹配到装备。</p>
           </template>
           <template v-else>
             <p class="text-[13px] font-medium text-fg-2">不是装备</p>

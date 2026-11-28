@@ -360,8 +360,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         维护者页面 ·
         {{
           locked
-            ? '第 2 步 核对装备：框已锁死，要改框先点「回到检测」。'
-            : '第 1 步 定框：拖动、新建、删框、改类别都在这一步。'
+            ? '第 2 步 核对装备 · 框已锁死，改框先点「回到检测」'
+            : '第 1 步 定框'
         }}
       </p>
       <RouterLink to="/" class="shrink-0 text-accent transition-colors hover:text-accent-2 coarse:min-h-6">
@@ -375,9 +375,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <SquareDashed class="size-6 text-accent" />
       </div>
       <h2 class="mt-5 text-[18px] font-semibold tracking-tight">还没有要标注的图片</h2>
-      <p class="mt-2 text-[13px] leading-relaxed text-fg-3">
-        添加后自动检测编号，在这里改类别、拖动框、指定装备。
-      </p>
       <div class="mt-6 flex flex-wrap items-center justify-center gap-2">
         <Button @click="input?.click()"><ImagePlus />添加图片</Button>
         <Button variant="secondary" @click="folderInput?.click()"><FolderOpen />导入文件夹</Button>
@@ -683,15 +680,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <MousePointer2 class="size-4" />
         </span>
         <template v-if="needDetect">
-          <p class="text-[13px] leading-relaxed text-fg-3">这页还没检测<br />先找出截图里的格子</p>
+          <p class="text-[13px] leading-relaxed text-fg-3">这页还没检测</p>
           <Button size="sm" :disabled="session.running" @click="runDetect()"><ScanSearch />检测这一页</Button>
         </template>
         <template v-else-if="locked">
-          <p class="text-[13px] leading-relaxed text-fg-3">第 2 步 核对装备<br />选中一个格子，核对该格装备</p>
-          <p class="text-[12px] leading-relaxed text-fg-3">要改框先点上面的「回到检测」</p>
+          <p class="text-[13px] leading-relaxed text-fg-3">第 2 步 核对装备</p>
         </template>
         <template v-else>
-          <p class="text-[13px] leading-relaxed text-fg-3">第 1 步 定框<br />选中一个框改类别，空白处拖拽新建</p>
+          <p class="text-[13px] leading-relaxed text-fg-3">第 1 步 定框</p>
           <Button size="sm" :disabled="session.running" @click="runClassify()"><Sparkles />开始分类</Button>
         </template>
       </div>
@@ -753,8 +749,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <div class="flex items-center justify-between px-4 pt-3">
               <span class="text-[12px] font-medium tracking-[0.08em] text-fg-3">候选</span>
               <span class="flex items-center gap-2">
-                <span v-if="sel.cell?.manual" class="rounded-sm bg-panel-2 px-1.5 py-0.5 text-[11px] font-medium text-fg-3">手动</span>
-                <span v-else-if="sel.cell" class="font-mono text-[11px] text-fg-3">{{ Math.round(sel.cell.score * 100) }}%</span>
+                <span v-if="sel.cell" class="font-mono text-[11px] text-fg-3">{{ Math.round(sel.cell.score * 100) }}%</span>
                 <button class="-mr-2 inline-flex h-7 items-center rounded-md px-2 text-[12px] font-medium text-accent transition-colors hover:bg-accent/8 coarse:h-9" @click="pickerOpen = true">从图鉴选择</button>
               </span>
             </div>
@@ -794,7 +789,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               </button>
             </div>
             <div v-else class="px-4 py-3">
-              <p class="text-[12px] leading-relaxed text-fg-3">这个框还没有候选，可从图鉴挑一个，或用下方搜索。</p>
+              <p class="text-[12px] leading-relaxed text-fg-3">还没有候选。</p>
               <button class="-ml-2 mt-1 inline-flex h-7 items-center rounded-md px-2 text-[12px] font-medium text-accent transition-colors hover:bg-accent/8 coarse:h-9" @click="pickerOpen = true">从图鉴选择</button>
             </div>
 
