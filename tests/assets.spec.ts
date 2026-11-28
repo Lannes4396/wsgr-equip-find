@@ -124,6 +124,16 @@ describe('fetchManifest', () => {
       /连不上资源站/,
     )
   })
+
+  it('清单不存在时一次就报错，不重试也不读旧缓存', async () => {
+    const cache = fakeCache()
+    await fetchManifest(MANIFEST_URL, { cache, fetch: stubFetch(await makeManifest()).fn })
+    const missing = vi.fn(async () => new Response('', { status: 404 }))
+    await expect(fetchManifest(MANIFEST_URL, { cache, fetch: missing, retries: 3 })).rejects.toThrow(
+      /先跑 npm run sync/,
+    )
+    expect(missing).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('ensureAsset', () => {

@@ -5,6 +5,7 @@ import type { AssetName, Manifest } from '../core/types'
 const CACHE_NAME = 'wsgrequip-assets-v1'
 const VIRTUAL_ROOT = 'https://wsgrequip.invalid/'
 const MANIFEST_KEY = new URL('__manifest__', VIRTUAL_ROOT).href
+const MISSING_MANIFEST = '没找到 manifest.json：开发时先跑 npm run sync，线上检查 VITE_MANIFEST_URL'
 
 /** Cache Storage 里用得到的部分；测试可传假实现。 */
 export interface CacheLike {
@@ -73,13 +74,21 @@ export async function fetchManifest(url: string, options: AssetOptions = {}): Pr
   for (let i = 0; i < retries; i += 1) {
     try {
       const res = await doFetch(`${url}?t=${Date.now()}`)
+      if (res.status === 404) throw new Error(MISSING_MANIFEST)
       if (!res.ok) throw new Error(`资源地址不可用（HTTP ${res.status}）`)
-      const manifest = (await res.json()) as Manifest
+      let manifest: Manifest
+      try {
+        manifest = JSON.parse(await res.text()) as Manifest
+      } catch {
+        throw new Error(MISSING_MANIFEST)
+      }
       validateManifest(manifest)
       await cache?.put(MANIFEST_KEY, new Response(JSON.stringify(manifest)))
       return manifest
     } catch (e) {
       last = e
+      // 清单不存在是配置问题，重试与读旧缓存都救不了，直接报出来。
+      if (e instanceof Error && e.message === MISSING_MANIFEST) throw e
     }
   }
   const hit = await cache?.match(MANIFEST_KEY)

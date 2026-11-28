@@ -6,8 +6,12 @@ import type { AssetName, Manifest } from '@/core/types'
 import { similarSlots } from '@/core/match'
 import { ensureAsset, fetchManifest, pruneCache } from '@/platform/assets'
 
+const LOCAL_MANIFEST = `${import.meta.env.BASE_URL}assets/manifest.json`
+/** 开发时读 `npm run sync` 产出的本地副本；要连远端就设 VITE_MANIFEST_DEV。 */
 const MANIFEST_URL =
-  import.meta.env.VITE_MANIFEST_URL || `${import.meta.env.BASE_URL}assets/manifest.json`
+  import.meta.env.DEV && !import.meta.env.VITE_MANIFEST_DEV
+    ? LOCAL_MANIFEST
+    : import.meta.env.VITE_MANIFEST_URL || LOCAL_MANIFEST
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error'
 

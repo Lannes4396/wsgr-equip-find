@@ -122,6 +122,10 @@ console.log(
   `校验通过：${classes} 类（${Object.values(names).join(' / ')}）· 嵌入 ${bin.header.rows}×${bin.header.dim} ${bin.header.dtype} · 图鉴 ${records.length} 件`,
 )
 
+// 产物目录只留这一次 manifest 引用的文件，上一版的模型与图标目录一并删掉。
+await rm(outDir, { recursive: true, force: true })
+await mkdir(outDir, { recursive: true })
+
 const files = {}
 const sources = Object.entries(cfg.modelFiles).map(([name, src]) => [name, resolve(modelsDir, src)])
 sources.push(['equip', resolve(ROOT, cfg.equip)])
@@ -131,7 +135,6 @@ for (const [name, srcPath] of sources) {
   const buf = await readFile(srcPath)
   const sha = sha256(buf)
   const file = `${name}.${sha.slice(0, 8)}${extname(srcPath)}`
-  await mkdir(outDir, { recursive: true })
   await writeFile(join(outDir, file), buf)
   files[name] = { file, sha256: sha, bytes: buf.byteLength }
   console.log(`${basename(srcPath)} -> ${file}  ${(buf.byteLength / 2 ** 20).toFixed(2)}MB`)
