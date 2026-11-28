@@ -123,7 +123,7 @@ const hiddenCount = computed(() => session.boxes.filter((b) => b.hidden).length)
 const hasDisabledVisible = computed(() => session.visible.some((b) => b.box.cls === 1))
 const progressPct = computed(() => Math.round(model.progress * 100))
 const selectedItem = computed(() => session.visible.find((b) => b.id === session.selected) ?? null)
-const modelMb = computed(() => (model.totalBytes ? Math.round(model.totalBytes / 2 ** 20) : 39))
+const modelMb = computed(() => (model.totalBytes ? Math.round(model.totalBytes / 2 ** 20) : null))
 const errorText = computed(() => session.error ?? model.error ?? null)
 
 const emptyHint = computed(() => {
@@ -391,7 +391,9 @@ onBeforeUnmount(() => {
             <ImagePlus class="size-4 text-accent" />拖入截图，或点击选择
           </span>
           <span class="mt-1.5 block text-[13px] text-fg-3">PNG、JPG、WebP</span>
-          <span class="mt-1 block text-[12px] text-fg-3">首次打开需要下载约 {{ modelMb }} MB，之后从缓存读取</span>
+          <span class="mt-1 block text-[12px] text-fg-3">
+            {{ modelMb ? `首次打开需要下载约 ${modelMb} MB，之后从缓存读取` : '首次打开需要下载模型与图鉴，之后从缓存读取' }}
+          </span>
         </button>
 
         <div class="mt-5 flex items-center gap-3 text-[13px] text-fg-3">
