@@ -6,10 +6,7 @@ import {
   FolderPlus,
   ImagePlus,
   LayoutGrid,
-  Redo2,
-  ScanSearch,
   Trash2,
-  Undo2,
   X,
 } from 'lucide-vue-next'
 import { clampBox } from '@/core/edit'
@@ -35,13 +32,13 @@ const exporter = useExport()
 const bitmap = usePageBitmap(computed(() => session.active?.file ?? null))
 
 const MODES = [
-  { value: 'box', label: '定框' },
-  { value: 'grid', label: '核对' },
+  { value: 'box', label: '目标识别' },
+  { value: 'grid', label: '图像分类' },
 ]
 const CLS = [
-  { value: '0', label: '装' },
-  { value: '1', label: '空' },
-  { value: '2', label: '容' },
+  { value: '0', label: '装备' },
+  { value: '1', label: '空格' },
+  { value: '2', label: '容器' },
 ]
 
 const mode = ref<'box' | 'grid'>('box')
@@ -51,10 +48,32 @@ const list = ref<HTMLElement | null>(null)
 const collapsed = ref(new Set<string>())
 const drop = ref<{ pageId: string; id: FrameId; el: HTMLElement } | null>(null)
 const pickerFor = ref<{ pageId: string; id: FrameId } | null>(null)
-const hoverRow = ref<FrameId | null>(null)
+/** 列表不再靠点击选中：指到哪一行，哪一行就是选中的框。 */
+function hoverRow(id: FrameId): void {
+  if (session.selectedId === id) return
+  session.selectSlot(id)
+}
+
+/** 画布上指到哪个框，列表就滚到那一行并选中它。 */
+function onStageHover(e: { id: string | null }): void {
+  if (!e.id || e.id === session.selectedId) return
+  session.selectSlot(e.id)
+  void nextTick(() => {
+    list.value?.querySelector(`[data-box="${e.id}"]`)?.scrollIntoView({ block: 'center' })
+  })
+}
 
 const rows = computed(() => session.slots)
 const stageSlots = computed(() => rows.value.map((slot, i) => ({ ...slot, n: i + 1 })))
+
+/** 三种类别分开排，标注时一类的框连着看。 */
+const groups = computed(() =>
+  [0, 1, 2].map((cls) => ({
+    cls,
+    label: CLS[cls].label,
+    rows: rows.value.filter((slot) => slot.box.cls === cls),
+  })),
+)
 const pickerCurrent = computed(() => {
   const at = pickerFor.value
   if (!at) return null
@@ -142,11 +161,6 @@ function select(id: FrameId): void {
 function remove(id: FrameId): void {
   session.removeFrame(id)
   drop.value = null
-}
-
-async function detectPage(): Promise<void> {
-  await session.detect(session.activeId)
-  if (session.error) toast.error(session.error)
 }
 
 async function fixLayout(): Promise<void> {
@@ -254,51 +268,16 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
     <input ref="input" type="file" accept="image/*" class="hidden" @change="onInput" />
     <input ref="folder" type="file" accept="image/*" multiple webkitdirectory class="hidden" @change="onInput" />
 
-    <div class="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
-      <Segmented v-if="session.pages.length" :model-value="mode" :options="MODES" @update:model-value="setMode" />
-      <div class="flex items-center gap-1.5">
-        <Button variant="ghost" size="sm" @click="input?.click()">
-          <ImagePlus />
-          添加图片
-        </Button>
-        <Button variant="ghost" size="sm" @click="folder?.click()">
-          <FolderPlus />
-          导入文件夹
-        </Button>
-      </div>
-
-      <template v-if="mode === 'box' && session.pages.length">
-        <span class="h-4 w-px bg-line" />
-        <Button variant="outline" size="sm" :disabled="session.running" @click="detectPage">
-          <ScanSearch />
-          检测这一页
-        </Button>
-        <Button variant="outline" size="sm" :disabled="session.running" @click="fixLayout">
-          <LayoutGrid />
-          按游戏布局修正
-        </Button>
-        <div class="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon-sm" aria-label="撤销" :disabled="!session.history.length" @click="session.undo()">
-            <Undo2 />
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="重做" :disabled="!session.future.length" @click="session.redo()">
-            <Redo2 />
-          </Button>
-        </div>
-      </template>
-
-      <div v-if="mode === 'grid'" class="ml-auto flex items-center gap-2">
-        <span v-if="exporter.exporting.value" class="text-[12px] text-fg-3">{{ exporter.note.value }}</span>
-        <Button
-          variant="default"
-          size="sm"
-          :disabled="exporter.exporting.value || exporter.problems.value.length > 0 || !session.pages.length"
-          @click="exporter.exportDataset()"
-        >
-          <Download />
-          导出数据集
-        </Button>
-      </div>
+    <div class="flex h-14 shrink-0 items-center justify-center border-b border-line bg-panel px-3">
+      <Segmented
+        v-if="session.pages.length"
+        :model-value="mode"
+        :options="MODES"
+        size="xl"
+        stretch
+        class="max-w-[720px]"
+        @update:model-value="setMode"
+      />
     </div>
 
     <p v-if="session.error" class="border-b border-danger/30 bg-danger/8 px-3 py-2 text-[12.5px] text-danger">
@@ -309,7 +288,7 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
       <div class="w-full max-w-md rounded-xl border border-dashed border-line-2 bg-panel p-6 text-center">
         <p class="text-[14px] font-medium">先添加要标注的截图</p>
         <p class="mt-1 text-[12.5px] leading-relaxed text-fg-3">
-          加进来会自动跑一次检测。定完框去「核对」逐格确认分类，最后导出数据集。
+          加进来会自动跑一次检测。去「图像分类」逐格确认分类，最后导出数据集。
         </p>
         <div class="mt-4 flex justify-center gap-2">
           <Button variant="default" @click="input?.click()">
@@ -324,37 +303,51 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
       </div>
     </div>
 
-    <div v-else-if="mode === 'box'" class="flex min-h-0 flex-1">
-      <div class="flex w-24 shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-line bg-panel p-1.5">
-        <button
-          v-for="page in session.pages"
-          :key="page.id"
-          type="button"
-          class="group relative grid place-items-center rounded-md p-0.5"
-          :class="page.id === session.activeId ? 'bg-accent/10 ring-1 ring-accent/40' : 'hover:bg-panel-2'"
-          :aria-label="page.file.name"
-          @click="session.selectPage(page.id)"
-        >
-          <PageThumb :file="page.file" :height="46" :max-width="70" />
-          <span
-            class="absolute -top-1 -right-1 hidden rounded-full bg-panel text-fg-3 group-hover:block hover:text-danger"
-            @click.stop="session.removePage(page.id)"
+    <div v-else class="flex min-h-0 flex-1">
+      <template v-if="mode === 'box'">
+      <div class="flex w-[132px] shrink-0 flex-col border-r border-line bg-panel">
+        <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
+          <button
+            v-for="page in session.pages"
+            :key="page.id"
+            type="button"
+            class="group relative grid place-items-center rounded-md p-0.5"
+            :class="page.id === session.activeId ? 'bg-accent/10 ring-1 ring-accent/40' : 'hover:bg-panel-2'"
+            :aria-label="page.file.name"
+            @click="session.selectPage(page.id)"
           >
-            <X class="size-3" />
-          </span>
-        </button>
+            <PageThumb :file="page.file" :height="56" :max-width="112" />
+            <span
+              class="absolute -top-1 -right-1 hidden rounded-full bg-panel text-fg-3 group-hover:block hover:text-danger"
+              @click.stop="session.removePage(page.id)"
+            >
+              <X class="size-3" />
+            </span>
+          </button>
+        </div>
+        <div class="flex flex-col gap-1 border-t border-line p-1.5">
+          <Button variant="ghost" size="sm" @click="input?.click()">
+            <ImagePlus />
+            添加图片
+          </Button>
+          <Button variant="ghost" size="sm" @click="folder?.click()">
+            <FolderPlus />
+            导入文件夹
+          </Button>
+        </div>
       </div>
 
-      <div class="relative w-1/2 min-w-0 shrink-0">
+      <div class="relative min-w-0 flex-1">
         <StageCanvas
           :bitmap="bitmap"
           :slots="stageSlots"
           :selected-id="session.selectedId"
-          :hot="hoverRow"
           mode="edit"
           drawable
+          dim-others
           label="当前页与它的全部框"
           @select="select"
+          @hover="onStageHover"
           @blank="session.clearSelection()"
           @draw="session.addDrawn($event)"
           @commit="session.beginEdit()"
@@ -362,64 +355,93 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
         />
       </div>
 
-      <div ref="list" class="min-w-0 flex-1 overflow-y-auto border-l border-line bg-panel">
-        <p class="sticky top-0 z-1 border-b border-line bg-panel px-3 py-2 text-[11.5px] text-fg-3">
-          {{ rows.length }} 个框 · 输入框上滚动滚轮改数值（按住 Shift 一次 10 像素）· Delete 删框
-        </p>
-        <div
-          v-for="(slot, i) in rows"
-          :key="slot.id"
-          :data-box="slot.id"
-          class="flex h-[60px] items-center gap-2 border-b border-line/60 px-3"
-          :class="slot.id === session.selectedId ? 'bg-accent/8' : 'hover:bg-panel-2'"
-          @click="select(slot.id)"
-          @pointerenter="hoverRow = slot.id"
-          @pointerleave="hoverRow = null"
-        >
-          <span class="w-5 shrink-0 text-right font-mono text-[12px] tabular-nums text-fg-3">{{ i + 1 }}</span>
-          <span class="grid h-11 w-[68px] shrink-0 place-items-center overflow-hidden rounded bg-panel-2">
-            <CropThumb v-if="bitmap" :bitmap="bitmap" :box="slot.box" :height="44" />
-          </span>
-          <Segmented
-            :model-value="String(slot.box.cls)"
-            :options="CLS"
-            class="shrink-0"
-            @update:model-value="session.setCls(slot.id, Number($event))"
-          />
-          <div class="ml-auto flex min-w-0 items-center gap-1.5">
-            <CoordInput :value="slot.box.x0" label="X" :min="0" class="w-[64px] min-w-[46px]" @commit="setX(slot.id, $event)" />
-            <CoordInput :value="slot.box.y0" label="Y" :min="0" class="w-[64px] min-w-[46px]" @commit="setY(slot.id, $event)" />
-            <CoordInput
-              :value="slot.box.x1 - slot.box.x0"
-              label="宽"
-              :min="4"
-              class="w-[64px] min-w-[46px]"
-              @commit="setW(slot.id, $event)"
-            />
-            <CoordInput
-              :value="slot.box.y1 - slot.box.y0"
-              label="高"
-              :min="4"
-              class="w-[64px] min-w-[46px]"
-              @commit="setH(slot.id, $event)"
-            />
-          </div>
-          <Button variant="ghost" size="icon-xs" :aria-label="`删掉第 ${i + 1} 个框`" @click.stop="remove(slot.id)">
-            <Trash2 />
+      <div ref="list" class="w-[620px] shrink-0 overflow-y-auto border-l border-line bg-panel">
+        <div class="sticky top-0 z-1 flex flex-col gap-1.5 border-b border-line bg-panel px-3">
+          <Button variant="outline" size="sm" class="self-start" :disabled="session.running" @click="fixLayout">
+            <LayoutGrid />
+            按游戏布局修正
           </Button>
+          <p class="text-[11.5px] leading-relaxed text-fg-3">
+            Ctrl+Z 撤销，Ctrl+Shift+Z 重做，Delete 删框；输入框上滚一格改 1 像素，按住 Shift 改 10 像素。
+          </p>
         </div>
+        <template v-for="group in groups" :key="group.cls">
+          <p
+            v-if="group.rows.length"
+            class="flex items-center gap-1.5 border-b border-line/60 bg-panel-2 px-3 py-1 text-[11.5px] text-fg-3"
+          >
+            {{ group.label }}
+            <span class="tabular-nums">{{ group.rows.length }} 个</span>
+          </p>
+          <div
+            v-for="(slot, i) in group.rows"
+            :key="slot.id"
+            :data-box="slot.id"
+            class="flex h-[84px] items-center gap-2 border-b border-line/60 px-3"
+            :class="slot.id === session.selectedId ? 'bg-accent/8' : 'hover:bg-panel-2'"
+            @pointerenter="hoverRow(slot.id)"
+          >
+            <span class="w-5 shrink-0 text-right font-mono text-[12px] tabular-nums text-fg-3">{{ i + 1 }}</span>
+            <span class="grid h-[72px] w-[76px] shrink-0 place-items-center overflow-hidden rounded bg-panel-2">
+              <CropThumb v-if="bitmap" :bitmap="bitmap" :box="slot.box" :height="72" :max-width="76" />
+            </span>
+            <Segmented
+              :model-value="String(slot.box.cls)"
+              :options="CLS"
+              size="lg"
+              class="shrink-0"
+              @update:model-value="session.setCls(slot.id, Number($event))"
+            />
+            <div class="ml-auto flex min-w-0 items-center gap-1.5">
+              <CoordInput :value="slot.box.x0" label="X" :min="0" class="w-[64px] min-w-[46px]" @commit="setX(slot.id, $event)" />
+              <CoordInput :value="slot.box.y0" label="Y" :min="0" class="w-[64px] min-w-[46px]" @commit="setY(slot.id, $event)" />
+              <CoordInput
+                :value="slot.box.x1 - slot.box.x0"
+                label="宽"
+                :min="4"
+                class="w-[64px] min-w-[46px]"
+                @commit="setW(slot.id, $event)"
+              />
+              <CoordInput
+                :value="slot.box.y1 - slot.box.y0"
+                label="高"
+                :min="4"
+                class="w-[64px] min-w-[46px]"
+                @commit="setH(slot.id, $event)"
+              />
+            </div>
+            <Button variant="ghost" size="icon-xs" :aria-label="`删掉第 ${i + 1} 个${group.label}框`" @click.stop="remove(slot.id)">
+              <Trash2 />
+            </Button>
+          </div>
+        </template>
         <p v-if="!rows.length" class="px-3 py-8 text-center text-[12.5px] text-fg-3">
-          这一页还没有框。画布空白处拖一个出来，或者点上面的「检测这一页」。
+          这一页还没有框。在画布空白处拖一个出来。
         </p>
       </div>
-    </div>
+      </template>
 
-    <div v-else class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-      <div class="max-w-[1000px]">
-        <p v-if="emptyBoxes" class="mb-3 rounded-lg border border-warn/30 bg-warn/8 px-3 py-2 text-[12.5px] text-warn">
-          这一页还没定框，先去「定框」跑一次检测。
-          <button type="button" class="ml-1 underline underline-offset-2" @click="setMode('box')">回到定框</button>
-        </p>
+      <div v-else class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div class="mx-auto w-full max-w-[1280px]">
+          <div class="mb-3 flex items-center justify-between gap-3">
+            <p class="text-[11.5px] text-fg-3">点格子上的分类结果换装备；方向键换格，Enter 打开候选。</p>
+            <div class="flex items-center gap-2">
+              <span v-if="exporter.exporting.value" class="text-[12px] text-fg-3">{{ exporter.note.value }}</span>
+              <Button
+                variant="default"
+                size="sm"
+                :disabled="exporter.exporting.value || exporter.problems.value.length > 0"
+                @click="exporter.exportDataset()"
+              >
+                <Download />
+                导出数据集
+              </Button>
+            </div>
+          </div>
+          <p v-if="emptyBoxes" class="mb-3 rounded-lg border border-warn/30 bg-warn/8 px-3 py-2 text-[12.5px] text-warn">
+            这一页还没有框，先去「目标识别」加框。
+            <button type="button" class="ml-1 underline underline-offset-2" @click="setMode('box')">回到目标识别</button>
+          </p>
         <p v-if="exporter.problems.value.length" class="mb-3 rounded-lg border border-warn/30 bg-warn/8 px-3 py-2 text-[12.5px] text-warn">
           还有 {{ exporter.problems.value.length }} 处没对好，修完才能导出：
           <span class="block pt-1 font-mono text-[11.5px] leading-relaxed">{{ exporter.problems.value.slice(0, 4).join('；') }}</span>
@@ -448,6 +470,7 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
           />
         </section>
       </div>
+    </div>
     </div>
 
     <EquipDrop

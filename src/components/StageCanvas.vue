@@ -19,6 +19,8 @@ const props = withDefaults(
     label?: string
     /** 列表那侧悬停的框，画布上同步加重描边。 */
     hot?: string | null
+    /** 有选中框时把其余框压淡，让当前这一框跳出来。 */
+    dimOthers?: boolean
   }>(),
   {
     ships: () => [],
@@ -30,6 +32,7 @@ const props = withDefaults(
     pad: 56,
     label: '',
     hot: null,
+    dimOthers: false,
   },
 )
 
@@ -141,17 +144,18 @@ function render(): void {
     const hot = slot.id === (props.hot ?? hoverId.value)
     const color = colorOf(b.cls)
     const outlined = props.mode === 'edit' || active || hot || props.looseIds.has(slot.id)
-    const pen = (active ? 2 : hot ? 1.6 : 1.1) * s
+    const dim = props.dimOthers && props.selectedId != null && !active
+    const pen = (active ? 2 : hot ? 1.6 : dim ? 0.8 : 1.1) * s
     const rim = Math.max(s, 1)
     if (outlined) {
       // 先铺深色衬底，亮截图上细边框不会被冲淡
       g.strokeStyle = ink
       g.lineWidth = pen + rim * 2
-      g.globalAlpha = 0.55
+      g.globalAlpha = dim ? 0.2 : 0.55
       g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
       g.strokeStyle = color
       g.lineWidth = pen
-      g.globalAlpha = active ? 1 : hot ? 0.95 : 0.72
+      g.globalAlpha = active ? 1 : dim ? 0.3 : hot ? 0.95 : 0.72
       g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
       g.globalAlpha = 1
     }

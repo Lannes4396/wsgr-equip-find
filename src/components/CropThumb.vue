@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import type { Box } from '@/core/types'
 
-const props = defineProps<{ bitmap: ImageBitmap | null; box: Box; height?: number }>()
+const props = defineProps<{ bitmap: ImageBitmap | null; box: Box; height?: number; maxWidth?: number }>()
 const el = ref<HTMLCanvasElement | null>(null)
 
 /** 缩略图最宽按高度的 2.5 倍，再长就留边，免得把列表行撑破。 */
@@ -16,7 +16,8 @@ const cssW = computed(() => {
   const w = Math.max(1, props.box.x1 - props.box.x0)
   const h = Math.max(1, props.box.y1 - props.box.y0)
   const ratio = Math.min(Math.max(w / h, 1 / MAX_RATIO), MAX_RATIO)
-  return Math.max(8, Math.round(ratio * cssH.value))
+  const natural = Math.max(8, Math.round(ratio * cssH.value))
+  return props.maxWidth ? Math.min(natural, props.maxWidth) : natural
 })
 
 function draw(): void {

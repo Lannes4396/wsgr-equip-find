@@ -11,14 +11,17 @@ const props = defineProps<{
   modelValue: string
   options: Segment[]
   class?: string
-  size?: 'sm' | 'default'
+  size?: 'sm' | 'default' | 'lg' | 'xl'
+  stretch?: boolean
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
 const root = ref<HTMLElement | null>(null)
 
-const cls = computed(() => cn('inline-flex items-center gap-0.5 rounded-lg border border-line bg-panel p-0.5', props.class))
+const cls = computed(() =>
+  cn('items-center gap-0.5 rounded-lg border border-line bg-panel p-0.5', props.stretch ? 'flex w-full' : 'inline-flex', props.class),
+)
 
 function onKey(e: KeyboardEvent): void {
   const n = props.options.length
@@ -49,8 +52,9 @@ function onKey(e: KeyboardEvent): void {
       :tabindex="opt.value === modelValue ? 0 : -1"
       :class="
         cn(
-          'rounded-md px-2.5 font-medium transition-colors',
-          size === 'sm' ? 'h-6 text-[12px]' : 'h-7 text-[13px]',
+          'rounded-md font-medium transition-colors',
+          stretch ? 'flex-1' : '',
+          size === 'sm' ? 'h-6 px-2.5 text-[12px]' : size === 'xl' ? 'h-10 px-5 text-[14px]' : size === 'lg' ? 'h-8 px-3 text-[13px]' : 'h-7 px-2.5 text-[13px]',
           opt.value === modelValue
             ? 'bg-panel-2 text-fg shadow-raise'
             : 'text-fg-3 hover:text-fg-2',

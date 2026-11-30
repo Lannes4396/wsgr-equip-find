@@ -43,11 +43,19 @@ export function clampBox(box: Box, width: number, height: number): Box {
 }
 
 export function hitTest(boxes: readonly Frame[], x: number, y: number, pad: number): Frame | null {
+  // 取命中的最小框：容器框罩着整艘船的格，按顺序取会把格子的点击吃掉。
+  let best: Frame | null = null
+  let bestArea = Number.POSITIVE_INFINITY
   for (let i = boxes.length - 1; i >= 0; i--) {
     const b = boxes[i].box
-    if (x >= b.x0 - pad && x <= b.x1 + pad && y >= b.y0 - pad && y <= b.y1 + pad) return boxes[i]
+    if (x < b.x0 - pad || x > b.x1 + pad || y < b.y0 - pad || y > b.y1 + pad) continue
+    const area = (b.x1 - b.x0) * (b.y1 - b.y0)
+    if (area < bestArea) {
+      bestArea = area
+      best = boxes[i]
+    }
   }
-  return null
+  return best
 }
 
 /** 点是否落在船/格的边界矩形里，用来把画布上的点击翻译成选中的船或格。 */

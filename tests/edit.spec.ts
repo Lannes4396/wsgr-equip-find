@@ -88,6 +88,18 @@ describe('hitTest', () => {
   it('pad 扩张命中边缘外侧', () => {
     expect(hitTest(frames, -3, 50, 4)?.id).toBe('d1')
   })
+
+  it('容器框罩住格子时取里面那个格子', () => {
+    const ship = frame('ship', box(0, 0, 300, 300))
+    const cell = frame('cell', box(20, 20, 90, 90))
+    expect(hitTest([ship, cell], 50, 50, 0)?.id).toBe('cell')
+  })
+
+  it('只落在容器框里的点仍选中容器', () => {
+    const ship = frame('ship', box(0, 0, 300, 300))
+    const cell = frame('cell', box(20, 20, 90, 90))
+    expect(hitTest([ship, cell], 250, 250, 0)?.id).toBe('ship')
+  })
 })
 
 describe('clampBox', () => {
