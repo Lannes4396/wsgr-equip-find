@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ChevronRight } from 'lucide-vue-next'
 import type { Grouped } from '@/core/ships'
-import type { Slot } from '@/core/types'
-import EquipIcon from './EquipIcon.vue'
-import SlotRow from './SlotRow.vue'
+import type { ShipNode, TreeNode } from './slotTree'
+import { buildSlotTree, shipKey } from './slotTree'
+import ShipTreeItem from './ShipTreeItem.vue'
+import SlotTreeItem from './SlotTreeItem.vue'
+import TreeItem from './ui/tree/TreeItem.vue'
+import TreeView from './ui/tree/TreeView.vue'
 
 const props = defineProps<{
   bitmap: ImageBitmap | null
@@ -28,161 +30,155 @@ const emit = defineEmits<{
   hover: [string | null]
 }>()
 
-const list = ref<HTMLElement | null>(null)
-const expanded = ref(new Set<string>())
+const scroller = ref<HTMLElement | null>(null)
+/** 舰队标题常开，只有船会折叠；这里只存船。 */
+const openShips = ref<string[]>([])
 
-const keyOf = (fleet: number, ship: number) => `${fleet}-${ship}`
+const nodes = computed(() => buildSlotTree(props.groups, props.shownIds))
 
-const fleets = computed(() =>
-  props.groups.fleets
-    .map((fleet) => ({
-      fleet: fleet.fleet,
-      ships: fleet.ships
-        .map((ship) => ({
-          ship: ship.ship,
-          key: keyOf(ship.fleet, ship.ship),
-          cells: ship.cells.filter((c) => props.shownIds.has(c.id)),
-        }))
-        .filter((ship) => ship.cells.length > 0),
-    }))
-    .filter((fleet) => fleet.ships.length > 0),
-)
+const expanded = computed(() => [...nodes.value.map((node) => node.key), ...openShips.value])
 
-const loose = computed(() => props.groups.loose.filter((s) => props.shownIds.has(s.id)))
-
-const count = computed(() => fleets.value.reduce((n, f) => n + f.ships.length, 0))
-
-function number(slot: Slot): number | null {
-  return props.groups.numbers.get(slot.id)?.index ?? null
-}
-
-function shipOf(id: string): string | null {
-  const n = props.groups.numbers.get(id)
-  return n ? keyOf(n.fleet, n.ship) : null
-}
-
-function toggle(key: string): void {
-  const next = new Set(expanded.value)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
-  expanded.value = next
-}
-
-function reach(id: string | null): void {
-  if (!id) return
-  const key = shipOf(id)
-  if (key && !expanded.value.has(key)) {
-    expanded.value = new Set([...expanded.value, key])
+const selectedNode = computed<TreeNode | undefined>(() => {
+  const ships: ShipNode[] = []
+  for (const fleet of nodes.value) {
+    for (const child of fleet.children) {
+      if (child.kind === 'slot') {
+        if (child.key === props.selectedId) return child
+        continue
+      }
+      ships.push(child)
+      const hit = child.children.find((cell) => cell.key === props.selectedId)
+      if (hit) return hit
+    }
   }
+  // 点过格子之后船还是选中的，但树的选中要落在格子上，所以格子先匹配。
+  return ships.find((ship) => props.selectedShip?.fleet === ship.fleet && props.selectedShip.ship === ship.ship)
+})
+
+const keyOf = (node: TreeNode): string => node.key
+
+const childrenOf = (node: TreeNode): TreeNode[] | undefined => {
+  if (node.kind === 'fleet') return node.children
+  if (node.kind === 'ship') return node.children
+  return undefined
+}
+
+function onExpanded(keys: string[]): void {
+  openShips.value = keys.filter((key) => key.startsWith('s'))
+}
+
+/** 舰队层是常开标题，点它既不折叠也不改选中。 */
+function stay(event: Event): void {
+  event.preventDefault()
+}
+
+function reveal(key: string): void {
+  if (!openShips.value.includes(key)) openShips.value = [...openShips.value, key]
+}
+
+/** 在树上点船时先选中、再折叠，别让选中把刚收起的船又展开。 */
+let fromTree = false
+
+function pickShip(fleet: number, ship: number): void {
+  fromTree = true
+  emit('selectShip', fleet, ship)
+}
+
+function scrollTo(id: string): void {
   void nextTick(() => {
-    list.value?.querySelector(`[data-slot="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+    scroller.value?.querySelector(`[data-slot="${id}"]`)?.scrollIntoView({ block: 'nearest' })
   })
 }
 
 watch(
   () => props.selectedId,
-  (id) => reach(id),
+  (id) => {
+    if (!id) return
+    const at = props.groups.numbers.get(id)
+    if (at) reveal(shipKey(at.fleet, at.ship))
+    scrollTo(id)
+  },
 )
 
 watch(
   () => props.selectedShip,
   (ship) => {
+    if (fromTree) {
+      fromTree = false
+      return
+    }
     if (!ship) return
     const key = shipKey(ship.fleet, ship.ship)
-    if (!expanded.value.has(key)) expanded.value = new Set([...expanded.value, key])
+    reveal(key)
+    void nextTick(() => {
+      scroller.value?.querySelector(`[data-ship="${key}"]`)?.scrollIntoView({ block: 'nearest' })
+    })
   },
 )
-
-function shipKey(fleet: number, ship: number): string {
-  return keyOf(fleet, ship)
-}
-
-defineExpose({ reach })
 </script>
 
 <template>
-  <div ref="list" class="h-full overflow-y-auto overscroll-contain">
-    <p v-if="!count && !loose.length" class="px-3 py-10 text-center text-[13px] leading-relaxed text-fg-3">
+  <div ref="scroller" class="h-full overflow-y-auto overscroll-contain">
+    <p v-if="!nodes.length" class="px-3 py-10 text-center text-[13px] leading-relaxed text-fg-3">
       {{ emptyText ?? '这一页没有识别出装备格' }}
     </p>
 
-    <section v-for="fleet in fleets" :key="fleet.fleet" class="border-b border-line last:border-0">
-      <h2 class="sticky top-0 z-1 bg-panel px-3 pt-3 pb-1.5 text-[12px] font-medium text-fg-3">
-        舰队 {{ fleet.fleet + 1 }}
-      </h2>
-      <div v-for="ship in fleet.ships" :key="ship.key">
-        <button
-          type="button"
-          class="flex h-9 w-full items-center gap-1.5 px-2 text-left hover:bg-panel-2"
-          :class="selectedShip && shipKey(selectedShip.fleet, selectedShip.ship) === ship.key ? 'bg-accent/8' : ''"
-          :aria-expanded="expanded.has(ship.key)"
-          @click="toggle(ship.key), emit('selectShip', fleet.fleet, ship.ship)"
-        >
-          <ChevronRight
-            class="size-3.5 shrink-0 text-fg-3 transition-transform"
-            :class="expanded.has(ship.key) ? 'rotate-90' : ''"
-          />
-          <span class="text-[12.5px] font-medium">舰船 {{ ship.ship + 1 }}</span>
-          <span class="ml-auto flex items-center gap-0.5">
-            <span
-              v-for="cell in ship.cells"
-              :key="cell.id"
-              class="grid size-5 place-items-center rounded border border-line/70 bg-panel-2"
-            >
-              <EquipIcon
-                v-if="cell.cell && cell.cell.index >= 0"
-                :index="cell.cell.index"
-                :name="cell.cell.name"
-                :size="18"
-                :radius="3"
+    <TreeView
+      v-else
+      aria-label="装备格列表"
+      :items="nodes"
+      :get-key="keyOf"
+      :get-children="childrenOf"
+      :model-value="selectedNode"
+      :expanded="expanded"
+      @update:expanded="onExpanded"
+    >
+      <TreeItem v-for="fleet in nodes" :key="fleet.key" :value="fleet" :level="1" @select="stay" @toggle="stay">
+        <template #default="{ isExpanded }">
+          <div
+            class="sticky top-0 z-1 border-b border-line bg-panel px-3 pt-3 pb-1.5 text-[12px] font-medium text-fg-3"
+          >
+            {{ fleet.label }}
+          </div>
+          <ul v-if="isExpanded" role="group">
+            <template v-for="child in fleet.children" :key="child.key">
+              <ShipTreeItem
+                v-if="child.kind === 'ship'"
+                :node="child"
+                :bitmap="bitmap"
+                :selected-id="selectedId"
+                :selected-ship="selectedShip"
+                :open-for="openFor"
+                :hover-id="hoverId"
+                @select="emit('select', $event)"
+                @select-ship="pickShip"
+                @remove="emit('remove', $event)"
+                @toggle="emit('toggle', $event)"
+                @pick="(id, index) => emit('pick', id, index)"
+                @browse="emit('browse', $event)"
+                @close-drop="emit('closeDrop')"
+                @hover="emit('hover', $event)"
               />
-            </span>
-          </span>
-        </button>
-        <div v-if="expanded.has(ship.key)">
-          <SlotRow
-            v-for="slot in ship.cells"
-            :key="slot.id"
-            :data-slot="slot.id"
-            :slot="slot"
-            :bitmap="bitmap"
-            :n="number(slot)"
-            :selected="slot.id === selectedId"
-            :open="openFor === slot.id"
-            :hovered="hoverId === slot.id"
-            @select="emit('select', slot.id)"
-            @remove="emit('remove', slot.id)"
-            @toggle="emit('toggle', slot.id)"
-            @pick="emit('pick', slot.id, $event)"
-            @browse="emit('browse', slot.id)"
-            @close="emit('closeDrop')"
-            @hover="emit('hover', $event)"
-          />
-        </div>
-      </div>
-    </section>
-
-    <section v-if="loose.length" class="border-t border-line">
-      <h2 class="px-3 pt-3 pb-1.5 text-[12px] font-medium text-fg-3">自己画的框</h2>
-      <SlotRow
-        v-for="slot in loose"
-        :key="slot.id"
-        :data-slot="slot.id"
-        :slot="slot"
-        :bitmap="bitmap"
-        :n="null"
-        :selected="slot.id === selectedId"
-        :open="openFor === slot.id"
-        :hovered="hoverId === slot.id"
-        @select="emit('select', slot.id)"
-        @remove="emit('remove', slot.id)"
-        @toggle="emit('toggle', slot.id)"
-        @pick="emit('pick', slot.id, $event)"
-        @browse="emit('browse', slot.id)"
-        @close="emit('closeDrop')"
-        @hover="emit('hover', $event)"
-      />
-    </section>
+              <SlotTreeItem
+                v-else
+                :node="child"
+                :level="2"
+                :bitmap="bitmap"
+                :selected-id="selectedId"
+                :open-for="openFor"
+                :hover-id="hoverId"
+                @select="emit('select', $event)"
+                @remove="emit('remove', $event)"
+                @toggle="emit('toggle', $event)"
+                @pick="(id, index) => emit('pick', id, index)"
+                @browse="emit('browse', $event)"
+                @close-drop="emit('closeDrop')"
+                @hover="emit('hover', $event)"
+              />
+            </template>
+          </ul>
+        </template>
+      </TreeItem>
+    </TreeView>
   </div>
 </template>
-

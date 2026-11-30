@@ -16,6 +16,8 @@ const props = defineProps<{
   selected: boolean
   open: boolean
   hovered?: boolean
+  /** 手画框挂在舰队这一层，缩进比船内格子浅一档。 */
+  shallow?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -39,8 +41,8 @@ const kind = computed(() => (cell.value ? (record.value?.type ?? '') : ''))
 
 <template>
   <div
-    class="flex h-[72px] items-center gap-2.5 px-2 transition-colors"
-    :class="selected ? 'bg-accent/8' : hovered ? 'bg-panel-2' : ''"
+    class="flex h-[72px] items-center gap-2.5 pr-2 transition-colors"
+    :class="[shallow ? 'pl-7' : 'pl-11', selected ? 'bg-accent/8' : hovered ? 'bg-panel-2' : '']"
     @pointerenter="emit('hover', slot.id)"
     @pointerleave="emit('hover', null)"
   >
