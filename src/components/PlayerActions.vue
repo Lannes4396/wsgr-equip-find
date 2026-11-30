@@ -53,7 +53,7 @@ function fixLayout(): void {
     <label class="block">
       <span class="flex items-baseline justify-between text-[12px] text-fg-2">
         置信度
-        <span class="font-mono tabular-nums text-fg-3">{{ session.threshold.toFixed(2) }}</span>
+        <span class="font-mono tabular-nums text-fg-2">{{ Math.round(session.threshold * 100) }}%</span>
       </span>
       <input
         type="range"
@@ -62,7 +62,7 @@ function fixLayout(): void {
         step="0.01"
         class="mt-1 w-full accent-accent"
         :value="session.threshold"
-        aria-label="置信度"
+        aria-label="置信度"`n        :aria-valuetext="`${Math.round(session.threshold * 100)}%`"
         @input="onSlide"
       />
     </label>
