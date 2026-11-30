@@ -4,7 +4,8 @@ import { clampBox } from '@/core/edit'
 import { layoutBoxes } from '@/core/layout'
 import { SPECIAL_SLOTS } from '@/core/library'
 import { groupShips } from '@/core/ships'
-import type { Box, CellInfo, Edits, Frame, FrameId, PageModel, Slot } from '@/core/types'
+import { pageSlots } from '@/core/slots'
+import type { Box, Edits, Frame, FrameId, PageModel, Slot } from '@/core/types'
 import { loadPages, requestPersistent, savePages, type StoredPage } from '@/platform/store'
 import type { RecognizeProgress } from '@/workers/protocol'
 import { InferClient } from '@/workers/client'
@@ -51,25 +52,6 @@ async function decode(file: File): Promise<ImageBitmap> {
     throw new Error(`这张图片太大（${bitmap.width}×${bitmap.height}）；边长不超过 ${MAX_SIDE}、总像素不超过 3200 万才能处理`)
   }
   return bitmap
-}
-
-/**
- * 工作集 − edits.removed + edits.added，再按 edits.placed 覆盖位置与尺寸。
- * 导出、清单图与界面都走这一处，免得三份实现各算各的。
- */
-export function pageSlots(page: PageModel): Slot[] {
-  const removed = new Set(page.edits.removed)
-  const { placed, cells } = page.edits
-  const out: Slot[] = []
-  for (const frame of page.layout ?? page.detect) {
-    if (removed.has(frame.id)) continue
-    out.push({ id: frame.id, box: placed[frame.id] ?? frame.box, cell: cells[frame.id] ?? null })
-  }
-  for (const frame of page.edits.added) {
-    if (removed.has(frame.id)) continue
-    out.push({ id: frame.id, box: placed[frame.id] ?? frame.box, cell: cells[frame.id] ?? null })
-  }
-  return out
 }
 
 export const useSessionStore = defineStore('session', () => {
@@ -124,7 +106,8 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   async function classifyPage(page: PageModel): Promise<void> {
-    const items = pageSlots(page).filter((s) => s.box.cls !== 2 && !s.cell?.manual)
+    // 分类结果按框 id 缓存，只补还没有结果的框；改位置、改类别都不必重算。
+    const items = pageSlots(page).filter((s) => s.box.cls !== 2 && !s.cell)
     if (!items.length) return
     stage.value = 'classify'
     progress.value = { phase: 'classify', done: 0, total: items.length }
@@ -138,6 +121,26 @@ export const useSessionStore = defineStore('session', () => {
     result.cells.forEach((cell, i) => {
       if (cell) cells[items[i].id] = cell
     })
+  }
+
+  /** 只补还没有分类结果的框；已有结果不动，所以重置编辑、挪框都不会重算。 */
+  async function ensureCells(page: PageModel): Promise<void> {
+    const missing = pageSlots(page).some((slot) => slot.box.cls !== 2 && !slot.cell)
+    if (!missing || running.value) return
+    running.value = true
+    error.value = null
+    wasCancelled.value = false
+    try {
+      await ensureReady()
+      stage.value = 'classify'
+      await classifyPage(page)
+    } catch (e) {
+      fail(e)
+    } finally {
+      running.value = false
+      stage.value = 'idle'
+      progress.value = null
+    }
   }
 
   async function runDetect(page: PageModel | null): Promise<void> {
@@ -242,8 +245,8 @@ export const useSessionStore = defineStore('session', () => {
         id: `l${i}`,
         box: clampBox(box, page.width, page.height),
       }))
-      // 分类结果裁的是旧框，整份作废；用户手选的装备不跟着丢。
-      page.edits = { removed: [], added: page.edits.added, placed: {}, cells: keepManual(page.edits.cells) }
+      // 换了整份框，旧结果对不上新 id，但缓存留着：重置编辑回到 detect 时还能直接用
+      page.edits = { removed: [], added: page.edits.added, placed: {}, cells: page.edits.cells }
       history.value = []
       future.value = []
       clearSelection()
@@ -255,12 +258,6 @@ export const useSessionStore = defineStore('session', () => {
       stage.value = 'idle'
       progress.value = null
     }
-  }
-
-  function keepManual(cells: Record<FrameId, CellInfo>): Record<FrameId, CellInfo> {
-    const out: Record<FrameId, CellInfo> = {}
-    for (const [id, cell] of Object.entries(cells)) if (cell.manual) out[id] = cell
-    return out
   }
 
   function cancel(): void {
@@ -329,6 +326,8 @@ export const useSessionStore = defineStore('session', () => {
     if (!page || !slot) return
     snapshot(page)
     page.edits.placed = { ...page.edits.placed, [id]: { ...slot.box, cls } }
+    // 从容器改成装备格要补分类；改成容器则把这条结果收起来，别留着旧名称
+    if (cls !== 2) void ensureCells(page)
   }
 
   function addDrawn(box: Box): void {
@@ -342,6 +341,8 @@ export const useSessionStore = defineStore('session', () => {
     }
     page.edits.added = [...page.edits.added, frame]
     selectSlot(frame.id)
+    // 手画的框也是装备格，画完就补一次分类，跟检出框一样有结果
+    void ensureCells(page)
   }
 
   function removeIds(page: PageModel, ids: FrameId[]): void {
@@ -395,14 +396,16 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
-  /** 回到检测结果：丢 layout 与改动，手画的框和手选的装备保留。 */
+  /** 回到检测结果：丢 layout 与改动，手画的框和手选的装备、分类缓存都留着。 */
   function resetEdits(): void {
     const page = active.value
     if (!page) return
     snapshot(page)
     page.layout = null
-    page.edits = { removed: [], added: page.edits.added, placed: {}, cells: keepManual(page.edits.cells) }
+    // 分类结果按框 id 存，回到 detect 之后这些 id 还在，缓存直接能用，不重算
+    page.edits = { removed: [], added: page.edits.added, placed: {}, cells: page.edits.cells }
     clearSelection()
+    void ensureCells(page)
   }
 
   function removePage(id: string): void {

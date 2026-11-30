@@ -10,7 +10,8 @@ import { checkClass, checkDetect } from '@/core/export/selfcheck'
 import { packZip } from '@/core/export/testset'
 import { canvasCrops } from '@/platform/canvas'
 import { useModelStore } from '@/stores/model'
-import { pageSlots, useSessionStore } from '@/stores/session'
+import { pageSlots } from '@/core/slots'
+import { useSessionStore } from '@/stores/session'
 
 const FALLBACK = ['装备格', '非装备格', '容器']
 

@@ -3,7 +3,8 @@ import { groupShips } from '@/core/ships'
 import type { Box, PageModel } from '@/core/types'
 import { useToast } from '@/lib/toast'
 import { renderShare, type ShareRow } from '@/platform/share'
-import { pageSlots, useSessionStore } from '@/stores/session'
+import { pageSlots } from '@/core/slots'
+import { useSessionStore } from '@/stores/session'
 
 interface Named {
   box: Box

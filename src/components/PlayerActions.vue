@@ -25,7 +25,7 @@ function onSlide(e: Event): void {
 }
 
 function reset(): void {
-  session.resetEdits()
+  void session.resetEdits()
 }
 
 function fixLayout(): void {
