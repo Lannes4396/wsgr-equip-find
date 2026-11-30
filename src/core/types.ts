@@ -30,29 +30,40 @@ export interface Candidate {
   name: string
 }
 
-/** 分类结果，不含框：框只存在 EditBox.box 一处。 */
+/** 分类结果，不含框：框只在 Frame 上存一处。 */
 export interface CellInfo {
   index: number
   name: string
   score: number
   margin: number
   top5: Candidate[]
+  /** 用户在图鉴里指定的装备，重跑分类时保留。 */
   manual?: boolean
 }
 
-export interface EditBox {
-  id: number
+/**
+ * 框的 id 带来源前缀：`d` 检测层、`l` 布局层、`u` 手画框。
+ * 布局层整份替换检测层时 id 不重合，删掉检测框的记录不会误伤布局框。
+ */
+export type FrameId = string
+
+export interface Frame {
+  id: FrameId
   box: Box
-  cell: CellInfo | null
-  /** 结果页的显示状态，标注页与导出忽略。 */
-  hidden?: boolean
-  pinned?: boolean
 }
 
-/** rect = null 表示整页。 */
-export interface Batch {
-  id: number
-  rect: Box | null
+/** 显示用的一格：工作集里的框，加上它的分类结果（没分类就是 null）。 */
+export interface Slot extends Frame {
+  cell: CellInfo | null
+}
+
+/** 用户动作。工作集本身只读，所有改动叠在这上面。 */
+export interface Edits {
+  removed: FrameId[]
+  /** 手画的框，不参与编号，也不馈入按游戏布局修正。 */
+  added: Frame[]
+  placed: Record<FrameId, Box>
+  cells: Record<FrameId, CellInfo>
 }
 
 export interface PageModel {
@@ -60,10 +71,11 @@ export interface PageModel {
   file: File
   width: number
   height: number
-  boxes: EditBox[]
-  batches: Batch[]
-  /** 标注页的阶段：detect 只改框，classify 只核对装备 */
-  phase: 'detect' | 'classify'
+  /** 检测层的框，一次写入只读。 */
+  detect: Frame[]
+  /** 按游戏布局修正 之后的整份框集；没执行过就是 null。 */
+  layout: Frame[] | null
+  edits: Edits
 }
 
 export interface Hit {

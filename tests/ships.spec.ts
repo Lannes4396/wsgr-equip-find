@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { orderBoxes } from '../src/core/order'
-import { shipClusters } from '../src/core/ships'
-import type { Box } from '../src/core/types'
+import { groupShips, shipClusters } from '../src/core/ships'
+import type { Box, Slot } from '../src/core/types'
 
 function grid(opts: { x: number; y: number; cols: number; rows: number; size?: number; gap?: number; cls?: number }): Box[] {
   const { x, y, cols, rows, size = 40, gap = 6, cls = 0 } = opts
@@ -81,5 +81,47 @@ describe('orderBoxes 按舰队与舰船排', () => {
     const shuffled = [boxes[5], boxes[0], boxes[3], boxes[1], boxes[4], boxes[2]]
     const order = orderBoxes(shuffled)
     expect(order.map((i) => shuffled[i])).toEqual([boxes[0], boxes[1], boxes[2], boxes[3], boxes[4], boxes[5]])
+  })
+})
+
+const slotsOf = (boxes: Box[]): Slot[] => boxes.map((box, i) => ({ id: `s${i}`, box, cell: null }))
+
+describe('groupShips 分船与编号', () => {
+  it('有容器时一艘船就是一个容器，船内按行优先 1–4', () => {
+    const first = grid({ x: 0, y: 0, cols: 2, rows: 2 })
+    const second = grid({ x: 200, y: 0, cols: 2, rows: 2 })
+    const conts: Box[] = [
+      { x0: 0, y0: 0, x1: 86, y1: 86, score: 0.9, cls: 2 },
+      { x0: 200, y0: 0, x1: 286, y1: 86, score: 0.9, cls: 2 },
+    ]
+    const slots = slotsOf([...second, ...first, ...conts])
+    const grouped = groupShips(slots, new Set())
+
+    expect(grouped.fleets).toHaveLength(1)
+    expect(grouped.fleets[0].ships.map((s) => s.cells.length)).toEqual([4, 4])
+    const numbers = grouped.fleets[0].ships[0].cells.map((c) => grouped.numbers.get(c.id)?.index)
+    expect(numbers).toEqual([1, 2, 3, 4])
+    const secondNumbers = grouped.fleets[0].ships[1].cells.map((c) => grouped.numbers.get(c.id)?.index)
+    expect(secondNumbers).toEqual([1, 2, 3, 4])
+  })
+
+  it('容器边的格子归属最近的容器，同行六船算一个舰队', () => {
+    const ships = [0, 1, 2].flatMap((i) => grid({ x: i * 200, y: 0, cols: 2, rows: 2 }))
+    const conts: Box[] = [0, 1, 2].map((i) => ({ x0: i * 200, y0: 0, x1: i * 200 + 86, y1: 86, score: 0.9, cls: 2 }))
+    const grouped = groupShips(slotsOf([...ships, ...conts]), new Set())
+    expect(grouped.fleets).toHaveLength(1)
+    expect(grouped.fleets[0].ships).toHaveLength(3)
+    expect(grouped.fleets[0].ships.every((s) => s.cells.length === 4)).toBe(true)
+  })
+
+  it('手画框不进任何船，也不编号', () => {
+    const cells = grid({ x: 0, y: 0, cols: 2, rows: 2 })
+    const drawn: Box = { x0: 400, y0: 300, x1: 460, y1: 360, score: 1, cls: 0 }
+    const slots: Slot[] = [...slotsOf(cells), { id: 'u1', box: drawn, cell: null }]
+    const grouped = groupShips(slots, new Set(['u1']))
+
+    expect(grouped.loose.map((s) => s.id)).toEqual(['u1'])
+    expect(grouped.numbers.has('u1')).toBe(false)
+    expect(grouped.fleets[0].ships[0].cells).toHaveLength(4)
   })
 })

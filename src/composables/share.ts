@@ -1,38 +1,58 @@
 import { ref, type Ref } from 'vue'
-import { shipClusters } from '@/core/ships'
+import { groupShips } from '@/core/ships'
+import type { Box, PageModel } from '@/core/types'
 import { useToast } from '@/lib/toast'
 import { renderShare, type ShareRow } from '@/platform/share'
-import { useSessionStore } from '@/stores/session'
+import { pageSlots, useSessionStore } from '@/stores/session'
+
+interface Named {
+  box: Box
+  name: string
+  fleet: number
+  ship: number
+  n: number
+}
 
 export function useShare(bitmap: Ref<ImageBitmap | null>) {
   const session = useSessionStore()
   const toast = useToast()
   const sharing = ref(false)
 
+  /** 只列匹配到装备的格子：手画框在 loose 里不进船，空槽与容器没有名字。 */
+  function named(page: PageModel): Named[] {
+    const loose = new Set(page.edits.added.map((f) => f.id))
+    const { fleets, numbers } = groupShips(pageSlots(page), loose)
+    const list: Named[] = []
+    for (const fleet of fleets) {
+      for (const ship of fleet.ships) {
+        for (const slot of ship.cells) {
+          if (slot.box.cls !== 0) continue
+          const info = slot.cell
+          const numbered = numbers.get(slot.id)
+          if (!info || info.index < 0 || !numbered) continue
+          list.push({ box: slot.box, name: info.name, fleet: ship.fleet, ship: ship.ship, n: numbered.index })
+        }
+      }
+    }
+    return list
+  }
+
   function rows(): ShareRow[] {
-    const where = new Map<number, { fleet: number; ship: number }>()
-    shipClusters(session.boxes.map((b) => b.box)).forEach((cluster) => {
-      cluster.boxes.forEach((i) => {
-        const box = session.boxes[i]
-        if (box) where.set(box.id, { fleet: cluster.fleet + 1, ship: cluster.ship + 1 })
-      })
-    })
+    const page = session.active
+    if (!page) return []
+    const list = named(page)
+    const fleets = new Set(list.map((x) => x.fleet)).size > 1
+    const ships = new Set(list.map((x) => `${x.fleet}-${x.ship}`)).size > 1
 
-    const list = session.visible.filter((b) => b.box.cls === 0 && b.cell)
-    const at = (id: number) => where.get(id) ?? { fleet: 1, ship: 1 }
-    const fleets = new Set(list.map((b) => at(b.id).fleet)).size > 1
-    const ships = new Set(list.map((b) => `${at(b.id).fleet}-${at(b.id).ship}`)).size > 1
-
-    return list.map((b) => {
-      const { fleet, ship } = at(b.id)
+    return list.map(({ box, name, fleet, ship, n }) => {
       const section = ships
         ? fleets
-          ? `舰队${fleet} · 舰船${ship}`
-          : `舰船${ship}`
+          ? `舰队${fleet + 1} · 舰船${ship + 1}`
+          : `舰船${ship + 1}`
         : fleets
-          ? `舰队${fleet}`
+          ? `舰队${fleet + 1}`
           : undefined
-      return { box: b.box, name: b.cell!.name, section }
+      return { box, name, section, n }
     })
   }
 

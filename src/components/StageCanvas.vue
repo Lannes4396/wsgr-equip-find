@@ -1,0 +1,357 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { hitTest, resizeBox, type Corner } from '@/core/edit'
+import type { Box, Slot } from '@/core/types'
+
+const props = withDefaults(
+  defineProps<{
+    bitmap: ImageBitmap | null
+    slots: Array<Slot & { n?: number }>
+    ships?: Array<{ key: string; rect: Box }>
+    selectedId?: string | null
+    selectedShip?: string | null
+    /** view 只点选；edit 可以拖动、改尺寸、空白拖出新框。 */
+    mode?: 'view' | 'edit'
+    drawable?: boolean
+    pad?: number
+    label?: string
+    /** 列表那侧悬停的框，画布上同步加重描边。 */
+    hot?: string | null
+  }>(),
+  {
+    ships: () => [],
+    selectedId: null,
+    selectedShip: null,
+    mode: 'view',
+    drawable: false,
+    pad: 56,
+    label: '',
+    hot: null,
+  },
+)
+
+const emit = defineEmits<{
+  select: [string]
+  selectShip: [string]
+  blank: []
+  draw: [Box]
+  move: [string, Box]
+  commit: [string]
+  hover: [{ id: string | null; ship: string | null }]
+}>()
+
+const host = ref<HTMLDivElement | null>(null)
+const canvas = ref<HTMLCanvasElement | null>(null)
+const view = ref({ w: 0, h: 0 })
+const factor = ref(1)
+const offset = ref({ x: 0, y: 0 })
+const hoverId = ref<string | null>(null)
+const hoverShip = ref<string | null>(null)
+
+let drag: { id: string; corner: Corner; start: { x: number; y: number }; origin: Box; moved: boolean } | null = null
+let pending: Box | null = null
+let press: { x: number; y: number } | null = null
+
+const MIN_DRAW = 6
+const MIN_SIDE = 4
+
+const cursor = computed(() => {
+  if (hoverId.value) return props.mode === 'edit' ? 'move' : 'pointer'
+  return props.drawable ? 'crosshair' : 'default'
+})
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v
+}
+
+function colorOf(cls: number): string {
+  const css = getComputedStyle(document.documentElement)
+  const fallback = ['#2563eb', '#64748b', '#7c3aed'][cls] ?? '#2563eb'
+  return css.getPropertyValue(`--cls${cls}`).trim() || fallback
+}
+
+function render(): void {
+  const el = canvas.value
+  if (!el) return
+  const dpr = window.devicePixelRatio || 1
+  const { w, h } = view.value
+  el.width = Math.max(1, Math.round(w * dpr))
+  el.height = Math.max(1, Math.round(h * dpr))
+  const g = el.getContext('2d')
+  if (!g) return
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.clearRect(0, 0, w, h)
+  const img = props.bitmap
+  if (!img) return
+
+  const css = getComputedStyle(document.documentElement)
+  const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
+  const stageLine = token('--stage-line', 'rgba(0,0,0,0.12)')
+  const ink = token('--stage-label', '#05121c')
+  const accent = token('--accent', '#2563eb')
+  const s = 1 / factor.value
+
+  g.save()
+  g.translate(offset.value.x, offset.value.y)
+  g.scale(factor.value, factor.value)
+  g.imageSmoothingEnabled = true
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(img, 0, 0)
+  g.lineWidth = s
+  g.strokeStyle = stageLine
+  g.strokeRect(0, 0, img.width, img.height)
+
+  for (const ship of props.ships) {
+    if (ship.key !== props.selectedShip) continue
+    const r = ship.rect
+    g.strokeStyle = accent
+    g.setLineDash([5 * s, 4 * s])
+    g.lineWidth = 1.6 * s
+    g.globalAlpha = 0.9
+    g.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0)
+    g.setLineDash([])
+    g.globalAlpha = 1
+  }
+
+  for (const slot of props.slots) {
+    const b = slot.box
+    const active = slot.id === props.selectedId
+    const hot = slot.id === (props.hot ?? hoverId.value)
+    const color = colorOf(b.cls)
+    const pen = (active ? 2 : hot ? 1.6 : 1.1) * s
+    const rim = Math.max(s, 1)
+    // 先铺深色衬底，亮截图上细边框不会被冲淡
+    g.strokeStyle = ink
+    g.lineWidth = pen + rim * 2
+    g.globalAlpha = 0.55
+    g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
+    g.strokeStyle = color
+    g.lineWidth = pen
+    g.globalAlpha = active ? 1 : hot ? 0.95 : 0.72
+    g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
+    g.globalAlpha = 1
+
+    if (slot.n) {
+      const fs = 10.5 * s
+      const label = String(slot.n)
+      g.font = `600 ${fs}px 'Cascadia Mono', Consolas, monospace`
+      const tw = g.measureText(label).width
+      const padX = 3.5 * s
+      const hh = fs + 3 * s
+      const bx = b.x0
+      const by = Math.max(0, b.y0 - hh - 2 * s)
+      g.fillStyle = color
+      g.globalAlpha = active || hot ? 1 : 0.85
+      g.beginPath()
+      g.roundRect(bx, by, tw + padX * 2, hh, 2.5 * s)
+      g.fill()
+      g.globalAlpha = 1
+      g.fillStyle = ink
+      g.textBaseline = 'middle'
+      g.fillText(label, bx + padX, by + hh / 2 + 0.5 * s)
+    }
+
+    if (active && props.mode === 'edit') {
+      const hs = Math.max(3.5 * s, 4)
+      for (const [x, y] of [
+        [b.x0, b.y0],
+        [b.x1, b.y0],
+        [b.x0, b.y1],
+        [b.x1, b.y1],
+      ]) {
+        g.fillStyle = ink
+        g.fillRect(x - hs - rim, y - hs - rim, hs * 2 + 2 * rim, hs * 2 + 2 * rim)
+        g.fillStyle = '#ffffff'
+        g.fillRect(x - hs, y - hs, hs * 2, hs * 2)
+        g.strokeStyle = color
+        g.lineWidth = Math.max(1.4 * s, 1)
+        g.strokeRect(x - hs, y - hs, hs * 2, hs * 2)
+      }
+    }
+  }
+
+  if (pending) {
+    g.strokeStyle = accent
+    g.fillStyle = accent
+    g.globalAlpha = 0.1
+    g.lineWidth = 1.4 * s
+    g.setLineDash([6 * s, 4 * s])
+    g.fillRect(pending.x0, pending.y0, pending.x1 - pending.x0, pending.y1 - pending.y0)
+    g.globalAlpha = 1
+    g.strokeRect(pending.x0, pending.y0, pending.x1 - pending.x0, pending.y1 - pending.y0)
+    g.setLineDash([])
+  }
+
+  g.restore()
+}
+
+function fit(): void {
+  const img = props.bitmap
+  const { w, h } = view.value
+  if (!img || !w || !h) return
+  const scale = clamp(Math.min((w - props.pad * 2) / img.width, (h - props.pad * 2) / img.height), 0.05, 2)
+  factor.value = scale
+  offset.value = { x: (w - img.width * scale) / 2, y: (h - img.height * scale) / 2 }
+}
+
+function localPoint(ev: { clientX: number; clientY: number }): { x: number; y: number } {
+  const r = canvas.value!.getBoundingClientRect()
+  return { x: ev.clientX - r.left, y: ev.clientY - r.top }
+}
+
+function toImage(p: { x: number; y: number }): { x: number; y: number } {
+  return { x: (p.x - offset.value.x) / factor.value, y: (p.y - offset.value.y) / factor.value }
+}
+
+function toInside(p: { x: number; y: number }): { x: number; y: number } {
+  const img = props.bitmap
+  const q = toImage(p)
+  if (!img) return q
+  return { x: clamp(q.x, 0, img.width), y: clamp(q.y, 0, img.height) }
+}
+
+function cornerAt(b: Box, x: number, y: number, pad: number): Corner {
+  const near = (v: number, t: number) => Math.abs(v - t) <= pad
+  if (near(x, b.x0) && near(y, b.y0)) return 'nw'
+  if (near(x, b.x1) && near(y, b.y0)) return 'ne'
+  if (near(x, b.x0) && near(y, b.y1)) return 'sw'
+  if (near(x, b.x1) && near(y, b.y1)) return 'se'
+  return 'move'
+}
+
+function onPointerDown(ev: PointerEvent): void {
+  if (!props.bitmap || ev.button !== 0) return
+  const p = toImage(localPoint(ev))
+  canvas.value?.setPointerCapture(ev.pointerId)
+  ev.preventDefault()
+  const hit = hitTest(props.slots, p.x, p.y, 6 / factor.value)
+  if (hit) {
+    emit('select', hit.id)
+    if (props.mode === 'edit') {
+      drag = {
+        id: hit.id,
+        corner: cornerAt(hit.box, p.x, p.y, 8 / factor.value),
+        start: p,
+        origin: { ...hit.box },
+        moved: false,
+      }
+    }
+    return
+  }
+  press = p
+  const ship = props.ships.find(
+    (s) => p.x >= s.rect.x0 && p.x <= s.rect.x1 && p.y >= s.rect.y0 && p.y <= s.rect.y1,
+  )
+  if (ship) emit('selectShip', ship.key)
+  else emit('blank')
+}
+
+function onPointerMove(ev: PointerEvent): void {
+  if (!props.bitmap) return
+  const p = toImage(localPoint(ev))
+  if (drag) {
+    if (!drag.moved) {
+      drag.moved = true
+      emit('commit', drag.id)
+    }
+    const box = resizeBox(drag.origin, drag.corner, p.x - drag.start.x, p.y - drag.start.y, props.bitmap.width, props.bitmap.height)
+    emit('move', drag.id, box)
+    return
+  }
+  if (press && props.drawable) {
+    if (!pending && Math.hypot(p.x - press.x, p.y - press.y) * factor.value < MIN_DRAW) return
+    // 起点与终点都夹进图片，从留白里拖进来的框才会贴着图边生成
+    const a = toInside({ x: offset.value.x + press.x * factor.value, y: offset.value.y + press.y * factor.value })
+    const q = toInside(localPoint(ev))
+    pending = {
+      x0: Math.min(a.x, q.x),
+      y0: Math.min(a.y, q.y),
+      x1: Math.max(a.x, q.x),
+      y1: Math.max(a.y, q.y),
+      score: 1,
+      cls: 0,
+    }
+    render()
+    return
+  }
+  if (press) return
+  const hit = hitTest(props.slots, p.x, p.y, 6 / factor.value)
+  const id = hit?.id ?? null
+  const ship = hit
+    ? (props.ships.find((s) => p.x >= s.rect.x0 && p.x <= s.rect.x1 && p.y >= s.rect.y0 && p.y <= s.rect.y1)?.key ?? null)
+    : null
+  if (id !== hoverId.value || ship !== hoverShip.value) {
+    hoverId.value = id
+    hoverShip.value = ship
+    emit('hover', { id, ship })
+    render()
+  }
+}
+
+function onPointerUp(ev?: PointerEvent): void {
+  if (ev) canvas.value?.releasePointerCapture(ev.pointerId)
+  drag = null
+  press = null
+  if (pending) {
+    const r = pending
+    pending = null
+    if (r.x1 - r.x0 >= MIN_SIDE && r.y1 - r.y0 >= MIN_SIDE) emit('draw', r)
+  }
+  render()
+}
+
+function onPointerLeave(): void {
+  if (hoverId.value === null && hoverShip.value === null) return
+  hoverId.value = null
+  hoverShip.value = null
+  emit('hover', { id: null, ship: null })
+  render()
+}
+
+let observer: ResizeObserver | null = null
+
+onMounted(() => {
+  observer = new ResizeObserver(() => {
+    const el = host.value
+    if (!el) return
+    view.value = { w: el.clientWidth, h: el.clientHeight }
+    fit()
+    render()
+  })
+  if (host.value) observer.observe(host.value)
+})
+
+onBeforeUnmount(() => observer?.disconnect())
+
+watch(
+  () => props.bitmap,
+  () => {
+    fit()
+    render()
+  },
+)
+watch(() => props.slots, render, { deep: true })
+watch(() => props.ships, render, { deep: true })
+watch(() => props.selectedId, render)
+watch(() => props.selectedShip, render)
+watch(() => props.hot, render)
+
+defineExpose({ fit })
+</script>
+
+<template>
+  <div ref="host" class="stage-grid relative size-full overflow-hidden" :style="{ cursor }">
+    <canvas
+      ref="canvas"
+      class="absolute inset-0 size-full touch-none"
+      role="img"
+      :aria-label="label || undefined"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerUp"
+      @pointerleave="onPointerLeave"
+      @contextmenu.prevent
+    />
+  </div>
+</template>

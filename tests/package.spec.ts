@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildDataset, cropRect, stemOf, type CropSource } from '../src/core/export/package'
-import type { Box, CellInfo, EditBox } from '../src/core/types'
+import type { Box, CellInfo } from '../src/core/types'
+import type { ExportSlot } from '../src/core/export/package'
 
 const box = (x0: number, y0: number, x1: number, y1: number, cls = 0): Box => ({
   x0,
@@ -25,7 +26,7 @@ const crops: CropSource = {
   },
 }
 
-const input = (boxes: EditBox[], pageFile = '中文 图.png') => ({
+const input = (boxes: ExportSlot[], pageFile = '中文 图.png') => ({
   pages: [
     {
       pageFile,
@@ -60,7 +61,7 @@ describe('stemOf', () => {
 describe('buildDataset', () => {
   it('页名与 labels 共用原始文件名', async () => {
     const { files, problems } = await buildDataset(
-      input([{ id: 1, box: box(0, 0, 50, 40), cell: cell(5, '头盔') }]),
+      input([{ box: box(0, 0, 50, 40), cell: cell(5, '头盔') }]),
     )
     expect(problems).toEqual([])
     expect(Object.keys(files).sort()).toEqual([
@@ -79,14 +80,14 @@ describe('buildDataset', () => {
   })
 
   it('非装备格不进 cells_gt', async () => {
-    const { files } = await buildDataset(input([{ id: 1, box: box(0, 0, 50, 40, 1), cell: null }]))
+    const { files } = await buildDataset(input([{ box: box(0, 0, 50, 40, 1), cell: null }]))
     expect(Object.keys(files).some((k) => k.startsWith('cells/'))).toBe(false)
     const gt = JSON.parse(new TextDecoder().decode(files['cells_gt.json']))
     expect(gt.records).toEqual([])
   })
 
   it('检查不过时不出文件', async () => {
-    const { files, problems } = await buildDataset(input([{ id: 1, box: box(0, 0, 50, 40), cell: null }]))
+    const { files, problems } = await buildDataset(input([{ box: box(0, 0, 50, 40), cell: null }]))
     expect(files).toEqual({})
     expect(problems.length).toBeGreaterThan(0)
   })
@@ -98,7 +99,7 @@ describe('buildDataset', () => {
           pageFile: 'a.png',
           width: 200,
           height: 100,
-          boxes: [{ id: 1, box: box(0, 0, 50, 40), cell: cell(5, '头盔') }],
+          boxes: [{ box: box(0, 0, 50, 40), cell: cell(5, '头盔') }],
           pageBytes: new Uint8Array([1]),
           crops,
         },
@@ -125,7 +126,7 @@ describe('buildDataset', () => {
 describe('一份数据集同时给出两种结构', () => {
   it('原图、labels、抠图与清单在同一个包里', async () => {
     const { files, problems } = await buildDataset(
-      input([{ id: 1, box: box(0, 0, 50, 40), cell: cell(5, '头盔') }]),
+      input([{ box: box(0, 0, 50, 40), cell: cell(5, '头盔') }]),
     )
     expect(problems).toEqual([])
     expect(Object.keys(files).sort()).toEqual([
@@ -137,14 +138,14 @@ describe('一份数据集同时给出两种结构', () => {
   })
 
   it('装备格没指定装备就整体不导出', async () => {
-    const { files, problems } = await buildDataset(input([{ id: 1, box: box(0, 0, 50, 40), cell: null }]))
+    const { files, problems } = await buildDataset(input([{ box: box(0, 0, 50, 40), cell: null }]))
     expect(files).toEqual({})
     expect(problems[0]).toContain('还没指定装备')
   })
 
   it('非装备格判成 -2 时照样收抠图', async () => {
     const { files, problems } = await buildDataset(
-      input([{ id: 1, box: box(0, 0, 50, 40, 1), cell: cell(-2, '不是装备') }]),
+      input([{ box: box(0, 0, 50, 40, 1), cell: cell(-2, '不是装备') }]),
     )
     expect(problems).toEqual([])
     const gt = JSON.parse(new TextDecoder().decode(files['cells_gt.json']))
@@ -152,13 +153,13 @@ describe('一份数据集同时给出两种结构', () => {
   })
 
   it('空格判成 -1 不算装备不在库里', async () => {
-    const { problems } = await buildDataset(input([{ id: 1, box: box(0, 0, 50, 40), cell: cell(-1, '空') }]))
+    const { problems } = await buildDataset(input([{ box: box(0, 0, 50, 40), cell: cell(-1, '空') }]))
     expect(problems).toEqual([])
   })
 
   it('检测与分类的问题一并报出', async () => {
     const { problems } = await buildDataset(
-      input([{ id: 1, box: box(0, 0, 50, 40), cell: cell(999, '不在库里') }]),
+      input([{ box: box(0, 0, 50, 40), cell: cell(999, '不在库里') }]),
     )
     expect(problems).toEqual(['中文 图#1 装备不在库里：id 999'])
   })

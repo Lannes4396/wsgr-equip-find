@@ -1,15 +1,27 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { countLabelLines, labelLines } from '../src/core/export/labels'
 import { selfCheck } from '../src/core/export/selfcheck'
-import type { Box } from '../src/core/types'
+import type { Box, CellInfo, Frame, PageModel } from '../src/core/types'
+import { useExport } from '../src/composables/export'
+import { useModelStore } from '../src/stores/model'
+import { useSessionStore } from '../src/stores/session'
 
-const box = (x0: number, y0: number, x1: number, y1: number): Box => ({
+const box = (x0: number, y0: number, x1: number, y1: number, cls = 0): Box => ({
   x0,
   y0,
   x1,
   y1,
   score: 0.9,
-  cls: 0,
+  cls,
+})
+
+const cell = (index: number, name = '头盔'): CellInfo => ({
+  index,
+  name,
+  score: 0.9,
+  margin: 0.1,
+  top5: [],
 })
 
 describe('labelLines', () => {
@@ -45,12 +57,17 @@ describe('labelLines', () => {
 describe('selfCheck', () => {
   const indexes = new Set([5, 9])
 
-  const page = (boxes: { cls: number; index: number | null; box?: Box }[]) => [
+  const page = (boxes: { cls: number; index: number | null; box?: Box; label?: string }[]) => [
     {
       stem: 'a',
       width: 100,
       height: 100,
-      boxes: boxes.map((b) => ({ box: b.box ?? box(0, 0, 10, 10), cls: b.cls, index: b.index })),
+      boxes: boxes.map((b) => ({
+        box: b.box ?? box(0, 0, 10, 10),
+        cls: b.cls,
+        index: b.index,
+        label: b.label,
+      })),
     },
   ]
 
@@ -90,5 +107,122 @@ describe('selfCheck', () => {
     )
     expect(errs[0]).toMatch(/框太小/)
   })
+
+  it('给了标签就按标签写，不再按页内位置', () => {
+    const errs = selfCheck(page([{ cls: 0, index: null, label: '手画2' }]), indexes, 3)
+    expect(errs).toEqual(['a#手画2 装备格还没指定装备'])
+  })
 })
 
+describe('useExport', () => {
+  const frame = (id: string, x0: number, y0: number, cls = 0): Frame => ({
+    id,
+    box: { ...box(x0, y0, x0 + 50, y0 + 50, cls), score: 0.95 },
+  })
+
+  const emptyEdits = () => ({ removed: [], added: [], placed: {}, cells: {} })
+
+  function loaded(over: Partial<PageModel> = {}): PageModel {
+    return {
+      id: 'p1',
+      file: new File([new Uint8Array([1])], 'a.png', { type: 'image/png' }),
+      width: 800,
+      height: 600,
+      detect: [],
+      layout: null,
+      edits: emptyEdits(),
+      ...over,
+    }
+  }
+
+  function mount(page: PageModel) {
+    setActivePinia(createPinia())
+    const session = useSessionStore()
+    session.pages = [page]
+    session.activeId = page.id
+    useModelStore().equip = [{ index: 5, name: '头盔', rarity: 0, type: 0 }]
+    return useExport()
+  }
+
+  /** 两格并排算同一艘船的第 1、2 格；右边远处那格是另一艘船的第 1 格。 */
+  const twoShips = loaded({
+    detect: [frame('d0', 0, 0), frame('d1', 60, 0), frame('d2', 400, 300)],
+    edits: {
+      removed: ['d2'],
+      added: [{ id: 'u1', box: { ...box(500, 500, 550, 550), score: 1 } }],
+      placed: {},
+      cells: { d0: cell(5) },
+    },
+  })
+
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('查的是显示集合：删掉的框不查，编号按船内，手画框另编', () => {
+    const exporter = mount(twoShips)
+    expect(exporter.problems.value).toEqual([
+      'a#2 装备格还没指定装备',
+      'a#手画1 装备格还没指定装备',
+    ])
+  })
+
+  it('文案里的序号能指回那一格', () => {
+    const exporter = mount(twoShips)
+    expect(exporter.locate('a#2 装备格还没指定装备')).toEqual({ pageId: 'p1', frameId: 'd1' })
+    expect(exporter.locate('a#手画1 装备格还没指定装备')).toEqual({ pageId: 'p1', frameId: 'u1' })
+    expect(exporter.locate('a#3 装备格还没指定装备')).toBeNull()
+    expect(exporter.locate('没有序号')).toBeNull()
+  })
+
+  it('容器按容器序号报错，不占船内编号', () => {
+    const exporter = mount(
+      loaded({
+        detect: [{ id: 'd9', box: box(0, 0, 2, 2, 2) }, frame('d0', 0, 0)],
+        edits: { removed: [], added: [], placed: {}, cells: { d0: cell(5) } },
+      }),
+    )
+    expect(exporter.problems.value).toEqual(['a#容器1 框太小：2.0×2.0'])
+  })
+
+  it('位置改动按 placed 算，改到太小的框照样被拦下', () => {
+    const exporter = mount(
+      loaded({
+        detect: [frame('d0', 0, 0)],
+        edits: {
+          removed: [],
+          added: [],
+          placed: { d0: box(10, 10, 12, 12) },
+          cells: { d0: cell(5) },
+        },
+      }),
+    )
+    expect(exporter.problems.value).toEqual(['a#1 框太小：2.0×2.0'])
+  })
+
+  it('装备格指定了库里没有的装备时报错，序号仍按船内', () => {
+    const exporter = mount(
+      loaded({
+        detect: [frame('d0', 0, 0), frame('d1', 60, 0)],
+        edits: { removed: [], added: [], placed: {}, cells: { d1: cell(999, '不在库里') } },
+      }),
+    )
+    expect(exporter.problems.value).toEqual(['a#1 装备格还没指定装备', 'a#2 装备不在库里：id 999'])
+  })
+
+  it('每页各算各的编号，页面名不同就不会撞', () => {
+    setActivePinia(createPinia())
+    const session = useSessionStore()
+    const second = loaded({
+      id: 'p2',
+      file: new File([new Uint8Array([2])], 'b.png', { type: 'image/png' }),
+      detect: [frame('e0', 0, 0)],
+    })
+    session.pages = [loaded({ detect: [frame('d0', 0, 0)] }), second]
+    session.activeId = 'p1'
+    useModelStore().equip = [{ index: 5, name: '头盔', rarity: 0, type: 0 }]
+    const exporter = useExport()
+    expect(exporter.problems.value).toEqual([
+      'a#1 装备格还没指定装备',
+      'b#1 装备格还没指定装备',
+    ])
+  })
+})

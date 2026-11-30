@@ -1,8 +1,9 @@
-import type { Batch, EditBox } from '@/core/types'
+import type { Box, CellInfo, Edits, Frame } from '@/core/types'
 
 const DB_NAME = 'wsgrequip'
 const STORE = 'pages'
-const VERSION = 1
+/** 记录结构从 EditBox 换成 detect/layout/edits 三层，旧记录读出来会被 isStoredPage 挡掉。 */
+const VERSION = 2
 
 export interface StoredPage {
   id: string
@@ -11,9 +12,9 @@ export interface StoredPage {
   blob: Blob
   width: number
   height: number
-  boxes: EditBox[]
-  batches: Batch[]
-  phase?: 'detect' | 'classify'
+  detect: Frame[]
+  layout: Frame[] | null
+  edits: Edits
 }
 
 function openDb(): Promise<IDBDatabase | null> {
@@ -43,6 +44,44 @@ export async function loadPages(): Promise<StoredPage[]> {
   })
 }
 
+function isBox(v: unknown): v is Box {
+  if (!v || typeof v !== 'object') return false
+  const b = v as Partial<Box>
+  return (
+    typeof b.x0 === 'number' &&
+    typeof b.y0 === 'number' &&
+    typeof b.x1 === 'number' &&
+    typeof b.y1 === 'number' &&
+    typeof b.score === 'number' &&
+    typeof b.cls === 'number'
+  )
+}
+
+function isFrame(v: unknown): v is Frame {
+  if (!v || typeof v !== 'object') return false
+  const f = v as Partial<Frame>
+  return typeof f.id === 'string' && isBox(f.box)
+}
+
+function isCell(v: unknown): v is CellInfo {
+  if (!v || typeof v !== 'object') return false
+  const c = v as Partial<CellInfo>
+  return typeof c.index === 'number' && typeof c.name === 'string' && Array.isArray(c.top5)
+}
+
+function isEdits(v: unknown): v is Edits {
+  if (!v || typeof v !== 'object') return false
+  const e = v as Partial<Edits>
+  if (!Array.isArray(e.removed) || !e.removed.every((id) => typeof id === 'string')) return false
+  if (!Array.isArray(e.added) || !e.added.every(isFrame)) return false
+  if (!e.placed || typeof e.placed !== 'object') return false
+  if (!e.cells || typeof e.cells !== 'object') return false
+  return (
+    Object.values(e.placed).every(isBox) &&
+    Object.values(e.cells).every(isCell)
+  )
+}
+
 /** 旧版本或写了一半的记录不能被当成页面用。 */
 export function isStoredPage(v: unknown): v is StoredPage {
   if (!v || typeof v !== 'object') return false
@@ -56,9 +95,10 @@ export function isStoredPage(v: unknown): v is StoredPage {
     p.width > 0 &&
     typeof p.height === 'number' &&
     p.height > 0 &&
-    Array.isArray(p.boxes) &&
-    Array.isArray(p.batches) &&
-    p.boxes.every((b) => !!b && typeof b === 'object' && !!b.box && typeof b.id === 'number')
+    Array.isArray(p.detect) &&
+    p.detect.every(isFrame) &&
+    (p.layout === null || (Array.isArray(p.layout) && p.layout.every(isFrame))) &&
+    isEdits(p.edits)
   )
 }
 

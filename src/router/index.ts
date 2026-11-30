@@ -13,12 +13,6 @@ const routes = [
     component: () => import('../views/ReviewView.vue'),
     meta: { title: '标注' },
   },
-  {
-    path: '/help',
-    name: 'help',
-    component: () => import('../views/HelpView.vue'),
-    meta: { title: '帮助' },
-  },
 ]
 
 const router = createRouter({

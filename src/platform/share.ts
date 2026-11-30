@@ -5,9 +5,11 @@ export interface ShareRow {
   name: string
   /** 属于哪艘船，如「舰队1 · 舰船2」「舰船3」；同一节里连续写，标题只在换节时画一次。 */
   section?: string
+  /** 船内序号 1–4，和画布、列表一致；不给时按清单顺序编号。 */
+  n?: number
 }
 
-export type ShareItem = { row: ShareRow; index: number; section: boolean }
+export type ShareItem = { row: ShareRow; index: number; n: number; section: boolean }
 
 export interface ShareLayout {
   cols: number
@@ -39,6 +41,7 @@ export function shareLayout(rows: ShareRow[]): ShareLayout {
   const items: ShareItem[] = rows.map((row, index) => ({
     row,
     index,
+    n: row.n ?? index + 1,
     section: Boolean(row.section) && row.section !== rows[index - 1]?.section,
   }))
 
@@ -68,7 +71,7 @@ function ellipsis(g: CanvasRenderingContext2D, text: string, max: number): strin
   return `${s}…`
 }
 
-function drawRow(g: CanvasRenderingContext2D, x: number, y: number, index: number, name: string, colW: number): void {
+function drawRow(g: CanvasRenderingContext2D, x: number, y: number, n: number, name: string, colW: number): void {
   g.fillStyle = '#eff4ff'
   g.beginPath()
   g.arc(x + 8, y + 8, 8, 0, Math.PI * 2)
@@ -76,7 +79,7 @@ function drawRow(g: CanvasRenderingContext2D, x: number, y: number, index: numbe
   g.fillStyle = '#2563eb'
   g.font = "600 10px 'Segoe UI', system-ui, sans-serif"
   g.textBaseline = 'middle'
-  g.fillText(String(index + 1), x + 8 - g.measureText(String(index + 1)).width / 2, y + 8.5)
+  g.fillText(String(n), x + 8 - g.measureText(String(n)).width / 2, y + 8.5)
 
   g.fillStyle = '#1e293b'
   g.font = NAME_FONT
@@ -139,7 +142,7 @@ export async function renderShare(bitmap: ImageBitmap, rows: ShareRow[]): Promis
     g.strokeStyle = '#2563eb'
     g.strokeRect(x, y, w, h)
 
-    const label = String(i + 1)
+    const label = String(row.n ?? i + 1)
     g.font = `600 ${12 * s}px 'Segoe UI', system-ui, sans-serif`
     const tw = g.measureText(label).width + 10 * s
     const th = 17 * s
@@ -176,7 +179,7 @@ export async function renderShare(bitmap: ImageBitmap, rows: ShareRow[]): Promis
         g.fillText(item.row.section ?? '', x, cursor + 12)
         cursor += SECTION_H
       }
-      drawRow(g, x, cursor, item.index, item.row.name, colW)
+      drawRow(g, x, cursor, item.n, item.row.name, colW)
       cursor += ROW_H
     }
   })

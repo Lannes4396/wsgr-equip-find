@@ -1,4 +1,6 @@
 import { computed, ref } from 'vue'
+import { groupShips } from '@/core/ships'
+import type { FrameId, PageModel, Slot } from '@/core/types'
 import {
   buildDataset,
   stemOf,
@@ -8,7 +10,7 @@ import { checkClass, checkDetect } from '@/core/export/selfcheck'
 import { packZip } from '@/core/export/testset'
 import { canvasCrops } from '@/platform/canvas'
 import { useModelStore } from '@/stores/model'
-import { useSessionStore } from '@/stores/session'
+import { pageSlots, useSessionStore } from '@/stores/session'
 
 const FALLBACK = ['装备格', '非装备格', '容器']
 
@@ -25,6 +27,34 @@ function uniqueName(name: string, used: Set<string>): string {
   const next = `${stem}-${i}${ext}`
   used.add(next)
   return next
+}
+
+/**
+ * 显示集合里每个框在文案里的称呼。编号归船内 1–4，同一页会重复出现「#2」，
+ * 所以自检文案与定位都靠这张表对回具体那一格；手画框与容器不编号，各自另编。
+ */
+function labelsOf(page: PageModel, slots: Slot[]): Map<FrameId, string> {
+  const loose = new Set(page.edits.added.map((f) => f.id))
+  const { numbers } = groupShips(slots, loose)
+  const labels = new Map<FrameId, string>()
+  let drawn = 0
+  let containers = 0
+  for (const slot of slots) {
+    const numbered = numbers.get(slot.id)
+    if (numbered) {
+      labels.set(slot.id, String(numbered.index))
+      continue
+    }
+    if (loose.has(slot.id)) {
+      drawn += 1
+      labels.set(slot.id, `手画${drawn}`)
+      continue
+    }
+    // 剩下的只有容器：groupShips 跳过的就是 cls 2。
+    containers += 1
+    labels.set(slot.id, `容器${containers}`)
+  }
+  return labels
 }
 
 export function useExport() {
@@ -45,19 +75,38 @@ export function useExport() {
 
   const indexes = computed(() => new Set(model.equip.map((e) => e.index)))
 
-  const checked = computed(() => {
+  /** 导出的单位是页：文件名、显示集合，以及每个框在文案里的序号。 */
+  const pages = computed(() => {
     const used = new Set<string>()
-    return session.pages.map((page) => ({
-      stem: stemOf(uniqueName(page.file.name, used)),
-      width: page.width,
-      height: page.height,
-      boxes: page.boxes.map((b) => ({
-        box: b.box,
-        cls: b.box.cls,
-        index: b.cell?.index ?? null,
-      })),
-    }))
+    return session.pages.map((page) => {
+      const name = uniqueName(page.file.name, used)
+      const slots = pageSlots(page)
+      return {
+        id: page.id,
+        page,
+        name,
+        stem: stemOf(name),
+        width: page.width,
+        height: page.height,
+        slots,
+        labels: labelsOf(page, slots),
+      }
+    })
   })
+
+  const checked = computed(() =>
+    pages.value.map((item) => ({
+      stem: item.stem,
+      width: item.width,
+      height: item.height,
+      boxes: item.slots.map((slot) => ({
+        box: slot.box,
+        cls: slot.box.cls,
+        index: slot.cell?.index ?? null,
+        label: item.labels.get(slot.id),
+      })),
+    })),
+  )
 
   /** 一份数据集：检测部分查框与类别，分类部分查装备格有没有指定库里的装备。 */
   const detectProblems = computed(() => checkDetect(checked.value, classNames.value.length))
@@ -67,22 +116,21 @@ export function useExport() {
   async function pageInputs(): Promise<{ inputs: PageInput[]; bitmaps: ImageBitmap[] }> {
     const bitmaps: ImageBitmap[] = []
     const inputs: PageInput[] = []
-    const used = new Set<string>()
-    for (const [i, page] of session.pages.entries()) {
-      note.value = `读取页面 ${i + 1}/${session.pages.length}`
+    for (const [i, item] of pages.value.entries()) {
+      note.value = `读取页面 ${i + 1}/${pages.value.length}`
       let bitmap: ImageBitmap
       try {
-        bitmap = await createImageBitmap(page.file)
+        bitmap = await createImageBitmap(item.page.file)
       } catch {
-        throw new Error(`${page.file.name} 打不开，换成 PNG/JPG 再导`)
+        throw new Error(`${item.name} 打不开，换成 PNG/JPG 再导`)
       }
       bitmaps.push(bitmap)
       inputs.push({
-        pageFile: uniqueName(page.file.name, used),
-        width: page.width,
-        height: page.height,
-        boxes: page.boxes,
-        pageBytes: new Uint8Array(await page.file.arrayBuffer()),
+        pageFile: item.name,
+        width: item.width,
+        height: item.height,
+        boxes: item.slots,
+        pageBytes: new Uint8Array(await item.page.file.arrayBuffer()),
         crops: canvasCrops(bitmap),
       })
     }
@@ -139,16 +187,14 @@ export function useExport() {
     }
   }
 
-  function locate(text: string): { pageId: string; boxId: number } | null {
-    const m = /^(.*)#(\d+)/.exec(text)
+  /** 文案里的 `名称#序号` 回到具体那一格；序号是船内编号，按显示集合里的称呼对。 */
+  function locate(text: string): { pageId: string; frameId: FrameId } | null {
+    const m = /^(.*)#([^#\s]+)/.exec(text)
     if (!m) return null
-    const used = new Set<string>()
-    for (const page of session.pages) {
-      if (stemOf(uniqueName(page.file.name, used)) !== m[1]) continue
-      const box = page.boxes[Number(m[2]) - 1]
-      return box ? { pageId: page.id, boxId: box.id } : null
-    }
-    return null
+    const page = pages.value.find((p) => p.stem === m[1])
+    if (!page) return null
+    const slot = page.slots.find((s) => page.labels.get(s.id) === m[2])
+    return slot ? { pageId: page.id, frameId: slot.id } : null
   }
 
   return {

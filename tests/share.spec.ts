@@ -53,6 +53,20 @@ describe('shareLayout', () => {
     expect(layout.columns[1][0].section).toBe(true)
     expect(layout.columns[1][0].row.section).toBe('舰船2')
   })
+
+  it('没给船内序号时按清单顺序编号', () => {
+    const layout = shareLayout(Array.from({ length: 3 }, (_, i) => row(i)))
+    expect(layout.columns[0].map((item) => item.n)).toEqual([1, 2, 3])
+  })
+
+  it('给了船内序号就照抄，同一张图里允许重复', () => {
+    const rows = [row(0, '舰船1'), row(1, '舰船1'), row(2, '舰船2'), row(3, '舰船2')].map((r, i) => ({
+      ...r,
+      n: (i % 2) + 1,
+    }))
+    const layout = shareLayout(rows)
+    expect(layout.columns[0].map((item) => item.n)).toEqual([1, 2, 1, 2])
+  })
 })
 
 describe('panelWidthFor', () => {

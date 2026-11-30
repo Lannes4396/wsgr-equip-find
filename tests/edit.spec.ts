@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { clampBox, hitTest, mergeBatch, moveBox, resizeBox, MIN_SIDE } from '../src/core/edit'
-import type { Box, EditBox } from '../src/core/types'
+import { clampBox, hitTest, moveBox, resizeBox, MIN_SIDE } from '../src/core/edit'
+import type { Box, Frame } from '../src/core/types'
 
 const box = (x0: number, y0: number, x1: number, y1: number): Box => ({
   x0,
@@ -11,7 +11,7 @@ const box = (x0: number, y0: number, x1: number, y1: number): Box => ({
   cls: 0,
 })
 
-const item = (id: number, b: Box): EditBox => ({ id, box: b, cell: null })
+const frame = (id: string, b: Box): Frame => ({ id, box: b })
 
 describe('moveBox', () => {
   it('保持宽高，只改位置', () => {
@@ -75,56 +75,18 @@ describe('resizeBox', () => {
 })
 
 describe('hitTest', () => {
-  const boxes = [item(1, box(0, 0, 100, 100)), item(2, box(50, 50, 150, 150))]
+  const frames = [frame('d1', box(0, 0, 100, 100)), frame('d2', box(50, 50, 150, 150))]
 
   it('重叠处取最上层', () => {
-    expect(hitTest(boxes, 60, 60, 0)?.id).toBe(2)
+    expect(hitTest(frames, 60, 60, 0)?.id).toBe('d2')
   })
 
   it('空白处返回 null', () => {
-    expect(hitTest(boxes, 300, 300, 0)).toBeNull()
+    expect(hitTest(frames, 300, 300, 0)).toBeNull()
   })
 
   it('pad 扩张命中边缘外侧', () => {
-    expect(hitTest(boxes, -3, 50, 4)?.id).toBe(1)
-  })
-})
-
-describe('mergeBatch', () => {
-  const old = [item(1, box(0, 0, 50, 50)), item(2, box(200, 200, 250, 250))]
-  const incoming = [item(3, box(30, 30, 80, 80))]
-
-  it('整页重检替换全部', () => {
-    expect(mergeBatch(old, incoming, null).map((b) => b.id)).toEqual([3])
-  })
-
-  it('区域重检只删中心落在 rect 内的旧框', () => {
-    const rect = box(0, 0, 100, 100)
-    expect(mergeBatch(old, incoming, rect).map((b) => b.id)).toEqual([2, 3])
-  })
-
-  it('中心在 rect 外的大框保留', () => {
-    const big = [item(4, box(90, 90, 300, 300))]
-    const rect = box(0, 0, 150, 150)
-    expect(mergeBatch(big, incoming, rect).map((b) => b.id)).toEqual([4, 3])
-  })
-
-  it('同位置的检出接手手动指定的装备', () => {
-    const manual: EditBox = {
-      ...item(1, box(0, 0, 50, 50)),
-      cell: { index: 7, name: '某装备', score: 0.4, margin: 0.1, top5: [], manual: true },
-      pinned: true,
-    }
-    const [out] = mergeBatch([manual], [item(3, box(2, 2, 48, 48))], box(0, 0, 60, 60))
-    expect(out.cell?.index).toBe(7)
-    expect(out.pinned).toBe(true)
-  })
-
-  it('没检出但用户改过的框留下，没改过的删掉', () => {
-    const edited: EditBox = { ...item(1, box(0, 0, 50, 50)), hidden: true }
-    const plain = item(2, box(60, 60, 90, 90))
-    const out = mergeBatch([edited, plain], [], box(0, 0, 100, 100))
-    expect(out.map((b) => b.id)).toEqual([1])
+    expect(hitTest(frames, -3, 50, 4)?.id).toBe('d1')
   })
 })
 

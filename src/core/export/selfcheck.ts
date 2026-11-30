@@ -4,6 +4,11 @@ export interface CheckBox {
   box: Box
   cls: number
   index: number | null
+  /**
+   * 文案里的序号。编号归船，同一页会有多个「#2」，所以由调用方按分组算好传进来；
+   * 没给时退回页内位置，只在纯逻辑调用里用得到。
+   */
+  label?: string
 }
 
 export interface CheckPage {
@@ -11,6 +16,11 @@ export interface CheckPage {
   width: number
   height: number
   boxes: CheckBox[]
+}
+
+/** 报错指到哪一格：`页面#序号`，序号取调用方给的显示编号。 */
+function tagOf(page: CheckPage, item: CheckBox, i: number): string {
+  return `${page.stem}#${item.label ?? i + 1}`
 }
 
 /** 两份数据集共用的框级检查：类别合法、框够大、中心在页内。 */
@@ -23,7 +33,7 @@ function checkBoxes(pages: CheckPage[], classes: number): string[] {
     stems.add(page.stem)
 
     page.boxes.forEach((item: CheckBox, i: number) => {
-      const tag = `${page.stem}#${i + 1}`
+      const tag = tagOf(page, item, i)
       if (!Number.isInteger(item.cls) || item.cls < 0 || item.cls >= classes) {
         errors.push(`${tag} 类别非法：${item.cls}`)
       }
@@ -55,7 +65,7 @@ export function checkClass(pages: CheckPage[], indexes: Set<number>): string[] {
   for (const page of pages) {
     page.boxes.forEach((item: CheckBox, i: number) => {
       if (item.cls !== 0) return
-      const tag = `${page.stem}#${i + 1}`
+      const tag = tagOf(page, item, i)
       if (item.index === null) errors.push(`${tag} 装备格还没指定装备`)
       else if (item.index > 0 && !indexes.has(item.index)) errors.push(`${tag} 装备不在库里：id ${item.index}`)
     })

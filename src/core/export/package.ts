@@ -1,4 +1,4 @@
-import type { Box, EditBox } from '../types'
+import type { Box, Slot } from '../types'
 import { labelLines } from './labels'
 import { checkClass, checkDetect } from './selfcheck'
 import { buildCellsGt, type EquipTableMeta, type GtCell } from './testset'
@@ -15,11 +15,15 @@ export interface CropSource {
   crop(rect: CropRect): Promise<Uint8Array>
 }
 
+/** 导出只关心框的位置与分类结果，框是谁给的（检测还是手画）与导出无关。 */
+export type ExportSlot = Pick<Slot, 'box' | 'cell'>
+
 export interface PageInput {
   pageFile: string
   width: number
   height: number
-  boxes: EditBox[]
+  /** 页面的显示集合，顺序即导出顺序。 */
+  boxes: ExportSlot[]
   pageBytes: Uint8Array
   crops: CropSource
 }
