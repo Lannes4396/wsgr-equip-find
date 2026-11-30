@@ -260,10 +260,10 @@ describe('parseLibrary', () => {
     expect(lib.bank[4]).toBe(1)
   })
 
-  it('indices 里的 -1 与 -2 认成空格与非装备格', () => {
+  it('indices 里的 -1 与 -2 认成没有装备与无法装备', () => {
     const lib = parseLibrary(equip, binFile(4, 3, undefined, { indices: [5, 9, -1, -2] }))
     expect(lib.records.map((r) => r.index)).toEqual([5, 9, -1, -2])
-    expect(lib.records.map((r) => r.name)).toEqual(['A', 'B', '空', '不是装备'])
+    expect(lib.records.map((r) => r.name)).toEqual(['A', 'B', '没有装备', '无法装备'])
   })
 
   it('indices 里出现别的负数时拒绝', () => {

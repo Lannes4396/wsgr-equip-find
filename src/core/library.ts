@@ -39,8 +39,8 @@ const BIN_MAGIC = 0x31425145
  * 分类输出落在哪一行就说明这一格是什么，index > 0 才是装备。
  */
 export const SPECIAL_SLOTS: Record<number, string> = {
-  [-1]: '空',
-  [-2]: '不是装备',
+  [-1]: '没有装备',
+  [-2]: '无法装备',
 }
 
 const ITEM_BYTES: Record<string, number> = { float16: 2, float32: 4 }
