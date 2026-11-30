@@ -362,7 +362,6 @@ onBeforeUnmount(() => {
           :key="cell.id"
           :slot="cell"
           :bitmap="bitmap"
-          :n="session.grouped.numbers.get(cell.id)?.index ?? null"
           :selected="cell.id === session.selectedId"
           :open="openFor === cell.id"
           @select="session.selectSlot(cell.id)"

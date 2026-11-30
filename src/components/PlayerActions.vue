@@ -94,7 +94,7 @@ function fixLayout(): void {
 
     <template v-if="!props.compact">
       <p class="text-[12px] leading-relaxed text-fg-3">
-        点截图里的船选中四格，点某一格看这一格；点列表里那一格的图鉴图，可以换成别的装备。空白处拖出一个矩形就是自己加一格，选中后按 Delete 删掉。拖动置信度只影响列出哪些格子，不改检测结果。
+        点截图里的船选中四格，点某一格看这一格；点列表里那一格的图鉴图，可以换成别的装备。空白处拖出一个矩形就是加一件自定义装备，选中后按 Delete 删掉。拖动置信度只影响列出哪些格子，不改检测结果。
       </p>
       <div class="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-fg-3">
         <a class="underline decoration-line-2 underline-offset-2 hover:text-fg-2" :href="REPO" target="_blank" rel="noopener">

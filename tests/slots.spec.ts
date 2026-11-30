@@ -40,12 +40,12 @@ describe('pageSlots', () => {
     expect(p.detect).toHaveLength(2)
   })
 
-  it('手画的框接在工作集后面', () => {
+  it('自定义装备接在工作集后面', () => {
     const p = page({ edits: { removed: [], added: [{ id: 'u1', box: box(80) }], placed: {}, cells: {} } })
     expect(pageSlots(p).map((s) => s.id)).toEqual(['d1', 'd2', 'u1'])
   })
 
-  it('手画的框删掉之后 added 里也不再出现', () => {
+  it('自定义装备删掉之后 added 里也不再出现', () => {
     const p = page({ edits: { removed: ['u1'], added: [{ id: 'u1', box: box(80) }], placed: {}, cells: {} } })
     expect(pageSlots(p).map((s) => s.id)).toEqual(['d1', 'd2'])
   })

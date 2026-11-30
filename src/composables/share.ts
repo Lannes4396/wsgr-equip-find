@@ -19,7 +19,7 @@ export function useShare(bitmap: Ref<ImageBitmap | null>) {
   const toast = useToast()
   const sharing = ref(false)
 
-  /** 只列匹配到装备的格子：手画框在 loose 里不进船，空槽与容器没有名字。 */
+  /** 只列匹配到装备的格子：自定义装备在 loose 里不进船，空槽与容器没有名字。 */
   function named(page: PageModel): Named[] {
     const loose = new Set(page.edits.added.map((f) => f.id))
     const { fleets, numbers } = groupShips(pageSlots(page), loose)

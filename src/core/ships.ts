@@ -173,7 +173,7 @@ export interface FleetGroup {
 
 export interface Grouped {
   fleets: FleetGroup[]
-  /** 手画的框：不属于任何船，不编号。 */
+  /** 自定义装备：不属于任何船，不编号。 */
   loose: Slot[]
   numbers: Map<FrameId, Numbered>
 }
@@ -216,7 +216,7 @@ function containerShips(cells: Slot[], containers: Box[]): { ships: RawShip[]; r
 
 /**
  * 显示用的分组：列表层级、画布高亮、清单图三处共用同一套编号。
- * 手画框（looseIds 里有）不参与分船，容器框不进任何一组。
+ * 自定义装备（looseIds 里有）不参与分船，容器框不进任何一组。
  */
 export function groupShips(slots: Slot[], looseIds: ReadonlySet<FrameId>): Grouped {
   const loose: Slot[] = []

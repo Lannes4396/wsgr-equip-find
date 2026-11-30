@@ -109,8 +109,8 @@ describe('selfCheck', () => {
   })
 
   it('给了标签就按标签写，不再按页内位置', () => {
-    const errs = selfCheck(page([{ cls: 0, index: null, label: '手画2' }]), indexes, 3)
-    expect(errs).toEqual(['a#手画2 装备格还没指定装备'])
+    const errs = selfCheck(page([{ cls: 0, index: null, label: '自定义2' }]), indexes, 3)
+    expect(errs).toEqual(['a#自定义2 装备格还没指定装备'])
   })
 })
 
@@ -157,18 +157,18 @@ describe('useExport', () => {
 
   beforeEach(() => setActivePinia(createPinia()))
 
-  it('查的是显示集合：删掉的框不查，编号按船内，手画框另编', () => {
+  it('查的是显示集合：删掉的框不查，编号按船内，自定义框另编', () => {
     const exporter = mount(twoShips)
     expect(exporter.problems.value).toEqual([
       'a#2 装备格还没指定装备',
-      'a#手画1 装备格还没指定装备',
+      'a#自定义1 装备格还没指定装备',
     ])
   })
 
   it('文案里的序号能指回那一格', () => {
     const exporter = mount(twoShips)
     expect(exporter.locate('a#2 装备格还没指定装备')).toEqual({ pageId: 'p1', frameId: 'd1' })
-    expect(exporter.locate('a#手画1 装备格还没指定装备')).toEqual({ pageId: 'p1', frameId: 'u1' })
+    expect(exporter.locate('a#自定义1 装备格还没指定装备')).toEqual({ pageId: 'p1', frameId: 'u1' })
     expect(exporter.locate('a#3 装备格还没指定装备')).toBeNull()
     expect(exporter.locate('没有序号')).toBeNull()
   })

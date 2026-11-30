@@ -341,7 +341,7 @@ export const useSessionStore = defineStore('session', () => {
     }
     page.edits.added = [...page.edits.added, frame]
     selectSlot(frame.id)
-    // 手画的框也是装备格，画完就补一次分类，跟检出框一样有结果
+    // 自定义装备也是装备格，画完就补一次分类，跟检出框一样有结果
     void ensureCells(page)
   }
 
@@ -396,7 +396,7 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
-  /** 回到检测结果：丢 layout 与改动，手画的框和手选的装备、分类缓存都留着。 */
+  /** 回到检测结果：丢 layout 与改动，自定义装备和手选的装备、分类缓存都留着。 */
   function resetEdits(): void {
     const page = active.value
     if (!page) return

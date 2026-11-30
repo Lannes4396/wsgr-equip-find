@@ -34,7 +34,6 @@ function pick(event: Event): void {
     <SlotRow
       :slot="node.slot"
       :bitmap="bitmap"
-      :n="node.index"
       :selected="node.key === selectedId"
       :open="openFor === node.key"
       :hovered="hoverId === node.key"

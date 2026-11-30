@@ -32,7 +32,7 @@ function uniqueName(name: string, used: Set<string>): string {
 
 /**
  * 显示集合里每个框在文案里的称呼。编号归船内 1–4，同一页会重复出现「#2」，
- * 所以自检文案与定位都靠这张表对回具体那一格；手画框与容器不编号，各自另编。
+ * 所以自检文案与定位都靠这张表对回具体那一格；自定义装备与容器不编号，各自另编。
  */
 function labelsOf(page: PageModel, slots: Slot[]): Map<FrameId, string> {
   const loose = new Set(page.edits.added.map((f) => f.id))
@@ -48,7 +48,7 @@ function labelsOf(page: PageModel, slots: Slot[]): Map<FrameId, string> {
     }
     if (loose.has(slot.id)) {
       drawn += 1
-      labels.set(slot.id, `手画${drawn}`)
+      labels.set(slot.id, `自定义${drawn}`)
       continue
     }
     // 剩下的只有容器：groupShips 跳过的就是 cls 2。

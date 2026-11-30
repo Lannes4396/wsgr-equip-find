@@ -114,7 +114,7 @@ describe('groupShips 分船与编号', () => {
     expect(grouped.fleets[0].ships.every((s) => s.cells.length === 4)).toBe(true)
   })
 
-  it('手画框不进任何船，也不编号', () => {
+  it('自定义装备不进任何船，也不编号', () => {
     const cells = grid({ x: 0, y: 0, cols: 2, rows: 2 })
     const drawn: Box = { x0: 400, y0: 300, x1: 460, y1: 360, score: 1, cls: 0 }
     const slots: Slot[] = [...slotsOf(cells), { id: 'u1', box: drawn, cell: null }]

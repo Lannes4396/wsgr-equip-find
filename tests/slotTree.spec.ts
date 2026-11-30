@@ -36,18 +36,16 @@ describe('buildSlotTree 组树', () => {
     expect(ship.label).toBe('舰船 1')
     expect(ship.key).toBe(shipKey(0, 0))
     expect(ship.children.map((cell) => cell.key)).toEqual(['a', 'b', 'c', 'd'])
-    expect(ship.children.map((cell) => cell.index)).toEqual([1, 2, 3, 4])
   })
 
-  it('手画框单独一段，序号为空', () => {
+  it('自定义装备单独一段', () => {
     const nodes = buildSlotTree(grouped(), new Set(['a', 'u1']))
     const loose = nodes.find((node) => node.key === 'loose')
-    expect(loose?.label).toBe('自己画的框')
+    expect(loose?.label).toBe('自定义装备')
     const cell = loose?.children[0]
     expect(cell?.kind).toBe('slot')
     if (cell?.kind !== 'slot') throw new Error('应为格子')
     expect(cell.key).toBe('u1')
-    expect(cell.index).toBeNull()
   })
 
   it('只留显示中的格子，空船与空舰队不出现', () => {

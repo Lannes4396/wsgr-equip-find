@@ -15,7 +15,7 @@ export interface CropSource {
   crop(rect: CropRect): Promise<Uint8Array>
 }
 
-/** 导出只关心框的位置与分类结果，框是谁给的（检测还是手画）与导出无关。 */
+/** 导出只关心框的位置与分类结果，框是谁给的（检测还是自定义装备）与导出无关。 */
 export type ExportSlot = Pick<Slot, 'box' | 'cell'>
 
 export interface PageInput {

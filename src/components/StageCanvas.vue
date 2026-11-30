@@ -8,7 +8,7 @@ const props = withDefaults(
     bitmap: ImageBitmap | null
     slots: Slot[]
     ships?: Array<{ key: string; rect: Box; n?: number }>
-    /** 手画框不是船里的格，画框时要单独描边。 */
+    /** 自定义装备不是船里的格，画框时要单独描边。 */
     looseIds?: ReadonlySet<string>
     selectedId?: string | null
     selectedShip?: string | null

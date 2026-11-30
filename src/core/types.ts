@@ -42,7 +42,7 @@ export interface CellInfo {
 }
 
 /**
- * 框的 id 带来源前缀：`d` 检测层、`l` 布局层、`u` 手画框。
+ * 框的 id 带来源前缀：`d` 检测层、`l` 布局层、`u` 自定义装备。
  * 布局层整份替换检测层时 id 不重合，删掉检测框的记录不会误伤布局框。
  */
 export type FrameId = string
@@ -60,7 +60,7 @@ export interface Slot extends Frame {
 /** 用户动作。工作集本身只读，所有改动叠在这上面。 */
 export interface Edits {
   removed: FrameId[]
-  /** 手画的框，不参与编号，也不馈入按游戏布局修正。 */
+  /** 自定义装备，不参与编号，也不馈入按游戏布局修正。 */
   added: Frame[]
   placed: Record<FrameId, Box>
   cells: Record<FrameId, CellInfo>
