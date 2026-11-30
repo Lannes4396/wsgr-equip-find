@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ChevronRight } from 'lucide-vue-next'
-import type { ShipNode, SlotNode } from './slotTree'
+import type { ShipNode } from './slotTree'
 import EquipIcon from './EquipIcon.vue'
 import SlotTreeItem from './SlotTreeItem.vue'
 import TreeItem from './ui/tree/TreeItem.vue'
@@ -30,43 +30,35 @@ const active = computed(
   () => props.selectedShip?.fleet === props.node.fleet && props.selectedShip?.ship === props.node.ship,
 )
 
-/** 摘要小图标只对认出装备的格子显示图鉴图，其余留空框。 */
-function iconOf(cell: SlotNode): number {
-  const index = cell.slot.cell?.index ?? -1
-  return index >= 0 ? index : -1
-}
-
-function nameOf(cell: SlotNode): string {
-  return cell.slot.cell?.name ?? ''
-}
+/** 摘要一格对一张图，只画列出来的格子；空槽与非装备格在库里也有图，不能因为编号为负就漏掉。 */
+const icons = computed(() =>
+  props.node.children
+    .filter((cell) => cell.slot.cell !== null)
+    .map((cell) => ({
+      key: cell.key,
+      index: cell.slot.cell?.index ?? -1,
+      name: cell.slot.cell?.name ?? '',
+    })),
+)
 </script>
 
 <template>
   <TreeItem :value="node" :level="2" @select="emit('selectShip', node.fleet, node.ship)">
     <template #default="{ isExpanded }">
       <div
-        class="flex h-9 w-full items-center gap-1.5 pr-2 pl-7 text-left hover:bg-panel-2"
-        :class="active ? 'bg-accent/8' : ''"
+        class="flex w-full items-center gap-2 pr-2 pl-7 text-left hover:bg-panel-2"
+        :class="[isExpanded ? 'py-2' : 'py-1.5', active ? 'bg-accent/8' : '']"
         :data-ship="node.key"
       >
         <ChevronRight
-          class="size-3.5 shrink-0 text-fg-3 transition-transform"
+          class="size-4 shrink-0 text-fg-3 transition-transform"
           :class="isExpanded ? 'rotate-90' : ''"
         />
-        <span class="text-[12.5px] font-medium">{{ node.label }}</span>
-        <span class="ml-auto flex items-center gap-0.5">
-          <span
-            v-for="cell in node.children"
-            :key="cell.key"
-            class="grid size-5 place-items-center rounded border border-line/70 bg-panel-2"
-          >
-            <EquipIcon
-              v-if="iconOf(cell) >= 0"
-              :index="iconOf(cell)"
-              :name="nameOf(cell)"
-              :size="18"
-              :radius="3"
-            />
+        <span class="min-w-0 truncate text-[13px] font-medium">{{ node.label }}</span>
+        <!-- 折叠时缩小图：只画认出来的格子，边长固定 44，行高就由它定。展开后下面就是大图，不再画。 -->
+        <span v-if="!isExpanded && icons.length" class="ml-auto flex shrink-0 items-center gap-1.5">
+          <span v-for="icon in icons" :key="icon.key" class="size-11 shrink-0 overflow-hidden rounded-md">
+            <EquipIcon :index="icon.index" :name="icon.name" fill :radius="6" />
           </span>
         </span>
       </div>

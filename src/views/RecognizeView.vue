@@ -30,14 +30,21 @@ const allSheet = ref(false)
 const pickerFor = ref<string | null>(null)
 const sheetDrag = ref(0)
 
-const stageSlots = computed(() =>
-  session.drawn.map((slot) => ({ ...slot, n: session.grouped.numbers.get(slot.id)?.index })),
-)
-const ships = computed(() =>
-  session.grouped.fleets.flatMap((fleet) =>
-    fleet.ships.map((ship) => ({ key: `${ship.fleet}-${ship.ship}`, rect: ship.rect })),
-  ),
-)
+const stageSlots = computed(() => session.drawn)
+// 画布上按列表顺序给船连续编号：画布没有舰队标题，每队从 1 数会撞号。
+const ships = computed(() => {
+  let n = 0
+  return session.grouped.fleets.flatMap((fleet) =>
+    fleet.ships
+      // 置信度把一艘船的格子全滤掉时，画布上不再留一个空框
+      .filter((ship) => ship.cells.some((cell) => session.shownIds.has(cell.id)))
+      .map((ship) => {
+        n += 1
+        return { key: `${ship.fleet}-${ship.ship}`, rect: ship.rect, n }
+      }),
+  )
+})
+const looseIds = computed(() => new Set(session.grouped.loose.map((slot) => slot.id)))
 const shipKey = computed(() =>
   session.selectedShip ? `${session.selectedShip.fleet}-${session.selectedShip.ship}` : null,
 )
@@ -229,6 +236,7 @@ onBeforeUnmount(() => {
           :bitmap="bitmap"
           :slots="stageSlots"
           :ships="ships"
+          :loose-ids="looseIds"
           :selected-id="session.selectedId"
           :selected-ship="shipKey"
           :hot="hoverId"
@@ -290,6 +298,7 @@ onBeforeUnmount(() => {
           :bitmap="bitmap"
           :slots="stageSlots"
           :ships="ships"
+          :loose-ids="looseIds"
           :selected-id="session.selectedId"
           :selected-ship="shipKey"
           :hot="hoverId"
@@ -319,6 +328,7 @@ onBeforeUnmount(() => {
           :bitmap="bitmap"
           :slots="stageSlots"
           :ships="ships"
+          :loose-ids="looseIds"
           :selected-id="session.selectedId"
           :selected-ship="shipKey"
           :hot="hoverId"

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Ban, BookOpen, Check, Minus } from 'lucide-vue-next'
+import { BookOpen, Check } from 'lucide-vue-next'
 import type { Candidate } from '@/core/types'
-import { slotLabel } from '@/lib/labels'
 import EquipIcon from './EquipIcon.vue'
 
 const props = defineProps<{
@@ -116,12 +115,8 @@ watch(() => props.candidates, () => void nextTick(measure), { deep: true })
         @pointerenter="active = i"
         @click="choose(i)"
       >
-        <EquipIcon v-if="c.index >= 0" :index="c.index" :name="c.name" :size="28" :radius="6" />
-        <span v-else class="grid size-7 shrink-0 place-items-center rounded-md bg-panel-3 text-fg-3">
-          <Minus v-if="c.index === -1" class="size-4" />
-          <Ban v-else class="size-4" />
-        </span>
-        <span class="min-w-0 flex-1 truncate text-[13px]">{{ slotLabel(c.index, c.name) }}</span>
+        <EquipIcon :index="c.index" :name="c.name" :size="28" :radius="6" />
+        <span class="min-w-0 flex-1 truncate text-[13px]">{{ c.name }}</span>
         <Check v-if="c.index === current" class="size-3.5 shrink-0 text-accent" />
         <span class="shrink-0 font-mono text-[12px] tabular-nums text-fg-3">{{ (c.score * 100).toFixed(0) }}</span>
       </button>

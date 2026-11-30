@@ -15,7 +15,6 @@ import {
 import { clampBox } from '@/core/edit'
 import type { Box, FrameId, Slot } from '@/core/types'
 import { useExport } from '@/composables/export'
-import { slotLabel } from '@/lib/labels'
 import { usePageBitmap } from '@/composables/pageBitmap'
 import { useToast } from '@/lib/toast'
 import { pageSlots, useSessionStore } from '@/stores/session'
@@ -24,9 +23,9 @@ import Segmented from '@/components/ui/Segmented.vue'
 import CoordInput from '@/components/CoordInput.vue'
 import CropThumb from '@/components/CropThumb.vue'
 import EquipDrop from '@/components/EquipDrop.vue'
-import EquipIcon from '@/components/EquipIcon.vue'
 import EquipPicker from '@/components/EquipPicker.vue'
 import PageThumb from '@/components/PageThumb.vue'
+import SlotGrid from '@/components/SlotGrid.vue'
 import StageCanvas from '@/components/StageCanvas.vue'
 
 const session = useSessionStore()
@@ -426,41 +425,13 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
             <span class="text-[12.5px] font-medium">{{ section.page.file.name }}</span>
             <span class="text-[12px] text-fg-3">· {{ section.cells.length }} 格</span>
           </button>
-          <div v-if="!collapsed.has(section.page.id)" class="mt-3 grid grid-cols-[repeat(auto-fill,96px)] gap-3">
-            <button
-              v-for="cell in section.cells"
-              :key="cell.id"
-              type="button"
-              data-cell
-              class="relative grid size-24 place-items-center overflow-hidden rounded-lg border border-line bg-panel-2 outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              :aria-label="`${section.page.file.name} 中的一格，当前 ${cell.cell ? slotLabel(cell.cell.index, cell.cell.name) : '未分类'}`"
-              @click="openCell($event, section.page.id, cell)"
-              @keydown="gridKey"
-            >
-              <CropThumb
-                v-if="section.page.id === session.activeId && bitmap"
-                :bitmap="bitmap"
-                :box="cell.box"
-                :height="96"
-              />
-              <PageThumb v-else :file="section.page.file" :height="96" :max-width="96" />
-              <span class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-panel/90 px-1 py-0.5">
-                <EquipIcon
-                  v-if="cell.cell"
-                  :index="cell.cell.index"
-                  :name="slotLabel(cell.cell.index, cell.cell.name)"
-                  :size="16"
-                  :radius="3"
-                />
-                <span class="min-w-0 truncate text-[10.5px]">
-                  {{ cell.cell ? slotLabel(cell.cell.index, cell.cell.name) : '未分类' }}
-                </span>
-                <span v-if="cell.cell" class="ml-auto shrink-0 font-mono text-[10px] tabular-nums text-fg-3">
-                  {{ (cell.cell.score * 100).toFixed(0) }}
-                </span>
-              </span>
-            </button>
-          </div>
+          <SlotGrid
+            v-if="!collapsed.has(section.page.id)"
+            :page="section.page"
+            :cells="section.cells"
+            @open="(event, cell) => openCell(event, section.page.id, cell)"
+            @key="gridKey"
+          />
         </section>
       </div>
     </div>

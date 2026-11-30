@@ -6,8 +6,10 @@ import type { Box, Slot } from '@/core/types'
 const props = withDefaults(
   defineProps<{
     bitmap: ImageBitmap | null
-    slots: Array<Slot & { n?: number }>
-    ships?: Array<{ key: string; rect: Box }>
+    slots: Slot[]
+    ships?: Array<{ key: string; rect: Box; n?: number }>
+    /** 手画框不是船里的格，画框时要单独描边。 */
+    looseIds?: ReadonlySet<string>
     selectedId?: string | null
     selectedShip?: string | null
     /** view 只点选；edit 可以拖动、改尺寸、空白拖出新框。 */
@@ -20,6 +22,7 @@ const props = withDefaults(
   }>(),
   {
     ships: () => [],
+    looseIds: () => new Set<string>(),
     selectedId: null,
     selectedShip: null,
     mode: 'view',
@@ -101,16 +104,35 @@ function render(): void {
   g.strokeStyle = stageLine
   g.strokeRect(0, 0, img.width, img.height)
 
+  // 画框的单位是船：一艘船一个框（含格缝），常驻显示，选中或悬停时加粗。
   for (const ship of props.ships) {
-    if (ship.key !== props.selectedShip) continue
     const r = ship.rect
+    const on = ship.key === props.selectedShip || ship.key === hoverShip.value
     g.strokeStyle = accent
-    g.setLineDash([5 * s, 4 * s])
-    g.lineWidth = 1.6 * s
-    g.globalAlpha = 0.9
+    g.lineWidth = (on ? 2.6 : 1.3) * s
+    g.globalAlpha = on ? 1 : 0.62
     g.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0)
-    g.setLineDash([])
     g.globalAlpha = 1
+
+    if (ship.n) {
+      const fs = 11 * s
+      const label = String(ship.n)
+      g.font = `600 ${fs}px 'Cascadia Mono', Consolas, monospace`
+      const tw = g.measureText(label).width
+      const padX = 4 * s
+      const hh = fs + 4 * s
+      const bx = r.x0
+      const by = Math.max(0, r.y0 - hh - 2 * s)
+      g.fillStyle = accent
+      g.globalAlpha = on ? 1 : 0.9
+      g.beginPath()
+      g.roundRect(bx, by, tw + padX * 2, hh, 2.5 * s)
+      g.fill()
+      g.globalAlpha = 1
+      g.fillStyle = '#ffffff'
+      g.textBaseline = 'middle'
+      g.fillText(label, bx + padX, by + hh / 2 + 0.5 * s)
+    }
   }
 
   for (const slot of props.slots) {
@@ -118,37 +140,20 @@ function render(): void {
     const active = slot.id === props.selectedId
     const hot = slot.id === (props.hot ?? hoverId.value)
     const color = colorOf(b.cls)
+    const outlined = props.mode === 'edit' || active || hot || props.looseIds.has(slot.id)
     const pen = (active ? 2 : hot ? 1.6 : 1.1) * s
     const rim = Math.max(s, 1)
-    // 先铺深色衬底，亮截图上细边框不会被冲淡
-    g.strokeStyle = ink
-    g.lineWidth = pen + rim * 2
-    g.globalAlpha = 0.55
-    g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
-    g.strokeStyle = color
-    g.lineWidth = pen
-    g.globalAlpha = active ? 1 : hot ? 0.95 : 0.72
-    g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
-    g.globalAlpha = 1
-
-    if (slot.n) {
-      const fs = 10.5 * s
-      const label = String(slot.n)
-      g.font = `600 ${fs}px 'Cascadia Mono', Consolas, monospace`
-      const tw = g.measureText(label).width
-      const padX = 3.5 * s
-      const hh = fs + 3 * s
-      const bx = b.x0
-      const by = Math.max(0, b.y0 - hh - 2 * s)
-      g.fillStyle = color
-      g.globalAlpha = active || hot ? 1 : 0.85
-      g.beginPath()
-      g.roundRect(bx, by, tw + padX * 2, hh, 2.5 * s)
-      g.fill()
+    if (outlined) {
+      // 先铺深色衬底，亮截图上细边框不会被冲淡
+      g.strokeStyle = ink
+      g.lineWidth = pen + rim * 2
+      g.globalAlpha = 0.55
+      g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
+      g.strokeStyle = color
+      g.lineWidth = pen
+      g.globalAlpha = active ? 1 : hot ? 0.95 : 0.72
+      g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
       g.globalAlpha = 1
-      g.fillStyle = ink
-      g.textBaseline = 'middle'
-      g.fillText(label, bx + padX, by + hh / 2 + 0.5 * s)
     }
 
     if (active && props.mode === 'edit') {
@@ -277,9 +282,8 @@ function onPointerMove(ev: PointerEvent): void {
   if (press) return
   const hit = hitTest(props.slots, p.x, p.y, 6 / factor.value)
   const id = hit?.id ?? null
-  const ship = hit
-    ? (props.ships.find((s) => p.x >= s.rect.x0 && p.x <= s.rect.x1 && p.y >= s.rect.y0 && p.y <= s.rect.y1)?.key ?? null)
-    : null
+  // 悬停在船里的格缝上也要让这艘船加重，所以船按位置找，不看有没有命中格
+  const ship = props.ships.find((s) => p.x >= s.rect.x0 && p.x <= s.rect.x1 && p.y >= s.rect.y0 && p.y <= s.rect.y1)?.key ?? null
   if (id !== hoverId.value || ship !== hoverShip.value) {
     hoverId.value = id
     hoverShip.value = ship

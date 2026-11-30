@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { ChevronRight } from 'lucide-vue-next'
 import type { Grouped } from '@/core/ships'
 import type { ShipNode, TreeNode } from './slotTree'
 import { buildSlotTree, shipKey } from './slotTree'
@@ -31,12 +32,16 @@ const emit = defineEmits<{
 }>()
 
 const scroller = ref<HTMLElement | null>(null)
-/** 舰队标题常开，只有船会折叠；这里只存船。 */
+/** 树里只记「开着」的船与「收着」的舰队，其余按默认来，切页不用重新对账。 */
 const openShips = ref<string[]>([])
+const closedFleets = ref<string[]>([])
 
 const nodes = computed(() => buildSlotTree(props.groups, props.shownIds))
 
-const expanded = computed(() => [...nodes.value.map((node) => node.key), ...openShips.value])
+const expanded = computed(() => [
+  ...nodes.value.filter((node) => !closedFleets.value.includes(node.key)).map((node) => node.key),
+  ...openShips.value,
+])
 
 const selectedNode = computed<TreeNode | undefined>(() => {
   const ships: ShipNode[] = []
@@ -64,15 +69,20 @@ const childrenOf = (node: TreeNode): TreeNode[] | undefined => {
 }
 
 function onExpanded(keys: string[]): void {
+  closedFleets.value = nodes.value.map((node) => node.key).filter((key) => !keys.includes(key))
   openShips.value = keys.filter((key) => key.startsWith('s'))
 }
 
-/** 舰队层是常开标题，点它既不折叠也不改选中。 */
+/** 点舰队标题只折叠它自己，不动选中；选中由画布或格子决定。 */
 function stay(event: Event): void {
   event.preventDefault()
 }
 
 function reveal(key: string): void {
+  const fleet = nodes.value.find((node) => node.children.some((child) => child.key === key))
+  if (fleet && closedFleets.value.includes(fleet.key)) {
+    closedFleets.value = closedFleets.value.filter((item) => item !== fleet.key)
+  }
   if (!openShips.value.includes(key)) openShips.value = [...openShips.value, key]
 }
 
@@ -133,11 +143,15 @@ watch(
       :expanded="expanded"
       @update:expanded="onExpanded"
     >
-      <TreeItem v-for="fleet in nodes" :key="fleet.key" :value="fleet" :level="1" @select="stay" @toggle="stay">
+      <TreeItem v-for="fleet in nodes" :key="fleet.key" :value="fleet" :level="1" @select="stay">
         <template #default="{ isExpanded }">
           <div
-            class="sticky top-0 z-1 border-b border-line bg-panel px-3 pt-3 pb-1.5 text-[12px] font-medium text-fg-3"
+            class="sticky top-0 z-1 flex items-center gap-1 border-b border-line bg-panel px-3 pt-3 pb-1.5 text-[12px] font-medium text-fg-3"
           >
+            <ChevronRight
+              class="size-3.5 shrink-0 transition-transform"
+              :class="isExpanded ? 'rotate-90' : ''"
+            />
             {{ fleet.label }}
           </div>
           <ul v-if="isExpanded" role="group">
