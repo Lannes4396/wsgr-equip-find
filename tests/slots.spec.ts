@@ -6,7 +6,7 @@ function box(x: number, cls = 0): Box {
   return { x0: x, y0: 0, x1: x + 10, y1: 10, score: 0.9, cls }
 }
 
-const cell: CellInfo = { index: 3, name: '某装备', score: 0.8, margin: 0.2, top5: [] }
+const cell: CellInfo = { index: 3, name: '某装备', score: 0.8, margin: 0.2, cands: [] }
 
 function page(over: Partial<PageModel> = {}): PageModel {
   return {

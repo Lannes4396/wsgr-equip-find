@@ -1,4 +1,4 @@
-import type { Box, CellInfo, Edits, Frame } from '@/core/types'
+import type { Box, Candidate, CellInfo, Edits, Frame, FrameId } from '@/core/types'
 
 const DB_NAME = 'wsgrequip'
 const STORE = 'pages'
@@ -38,7 +38,7 @@ export async function loadPages(): Promise<StoredPage[]> {
     const req = tx.objectStore(STORE).getAll()
     req.onsuccess = () => {
       const rows = (req.result as unknown[]) ?? []
-      resolve(rows.filter(isStoredPage))
+      resolve(rows.filter(isStoredPage).map(withFixedCells))
     }
     req.onerror = () => resolve([])
   })
@@ -63,10 +63,28 @@ function isFrame(v: unknown): v is Frame {
   return typeof f.id === 'string' && isBox(f.box)
 }
 
-function isCell(v: unknown): v is CellInfo {
+/** 早先这个字段叫 top5，只存五条；读到旧记录时补成 cands。 */
+type LegacyCell = CellInfo & { top5?: Candidate[] }
+
+function isCell(v: unknown): v is LegacyCell {
   if (!v || typeof v !== 'object') return false
-  const c = v as Partial<CellInfo>
-  return typeof c.index === 'number' && typeof c.name === 'string' && Array.isArray(c.top5)
+  const c = v as Partial<LegacyCell>
+  return (
+    typeof c.index === 'number' &&
+    typeof c.name === 'string' &&
+    (Array.isArray(c.cands) || Array.isArray(c.top5))
+  )
+}
+
+function fixCell(c: LegacyCell): CellInfo {
+  return Array.isArray(c.cands) ? c : { ...c, cands: c.top5 ?? [] }
+}
+
+/** 旧记录的 top5 补成 cands，其余原样带过。 */
+function withFixedCells(row: StoredPage): StoredPage {
+  const cells: Record<FrameId, CellInfo> = {}
+  for (const [id, cell] of Object.entries(row.edits.cells)) cells[id] = fixCell(cell)
+  return { ...row, edits: { ...row.edits, cells } }
 }
 
 function isEdits(v: unknown): v is Edits {

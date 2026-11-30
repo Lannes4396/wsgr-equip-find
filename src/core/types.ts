@@ -36,7 +36,8 @@ export interface CellInfo {
   name: string
   score: number
   margin: number
-  top5: Candidate[]
+  /** 相似度不低于候选下限的前若干件，第一个就是当前这一格的结果；按相似度从高到低。 */
+  cands: Candidate[]
   /** 用户在图鉴里指定的装备，重跑分类时保留。 */
   manual?: boolean
 }

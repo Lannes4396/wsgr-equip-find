@@ -90,7 +90,7 @@ const percent = computed(() => (cell.value ? Math.round(cell.value.score * 100) 
     <EquipDrop
       v-if="open"
       :anchor="thumb"
-      :candidates="cell?.top5 ?? []"
+      :candidates="cell?.cands ?? []"
       :current="cell?.index ?? null"
       @pick="emit('pick', $event)"
       @browse="emit('browse')"

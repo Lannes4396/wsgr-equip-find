@@ -17,7 +17,7 @@ const cell = (index: number, name: string): CellInfo => ({
   name,
   score: 0.9,
   margin: 0.1,
-  top5: [],
+  cands: [],
 })
 
 const crops: CropSource = {

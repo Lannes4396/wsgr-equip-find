@@ -18,6 +18,7 @@ const emit = defineEmits<{
 }>()
 
 const panel = ref<HTMLElement | null>(null)
+const listEl = ref<HTMLElement | null>(null)
 const active = ref(0)
 const place = ref({ left: 0, top: 0 })
 
@@ -91,40 +92,47 @@ onBeforeUnmount(() => {
 })
 
 watch(() => props.candidates, () => void nextTick(measure), { deep: true })
+
+/** 键盘一路按下去时，当前项自己滚进视野，不靠鼠标。 */
+watch(active, (i) => {
+  listEl.value?.children[i]?.scrollIntoView({ block: 'nearest' })
+})
 </script>
 
 <template>
   <Teleport to="body">
     <div
       ref="panel"
-      class="fixed z-50 overflow-hidden rounded-xl border border-line bg-panel shadow-raise outline-none"
+      class="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-raise outline-none"
       :style="{ left: place.left + 'px', top: place.top + 'px', width: WIDTH + 'px' }"
       role="listbox"
       tabindex="-1"
       aria-label="换成这件装备"
       @keydown="onKey"
     >
-      <button
-        v-for="(c, i) in candidates"
-        :key="c.index"
-        type="button"
-        role="option"
-        :aria-selected="c.index === current"
-        class="flex h-11 w-full items-center gap-2.5 px-2.5 text-left transition-colors"
-        :class="i === active ? 'bg-panel-2' : 'hover:bg-panel-2'"
-        @pointerenter="active = i"
-        @click="choose(i)"
-      >
-        <EquipIcon :index="c.index" :name="c.name" :size="28" :radius="6" />
-        <span class="min-w-0 flex-1 truncate text-[13px]">{{ c.name }}</span>
-        <Check v-if="c.index === current" class="size-3.5 shrink-0 text-accent" />
-        <span class="shrink-0 font-mono text-[12px] tabular-nums text-fg-3">{{ (c.score * 100).toFixed(0) }}</span>
-      </button>
+      <div ref="listEl" class="max-h-[min(60vh,432px)] overflow-y-auto overscroll-contain">
+        <button
+          v-for="(c, i) in candidates"
+          :key="c.index"
+          type="button"
+          role="option"
+          :aria-selected="c.index === current"
+          class="flex h-11 w-full items-center gap-2.5 px-2.5 text-left transition-colors"
+          :class="i === active ? 'bg-panel-2' : 'hover:bg-panel-2'"
+          @pointerenter="active = i"
+          @click="choose(i)"
+        >
+          <EquipIcon :index="c.index" :name="c.name" :size="28" :radius="6" />
+          <span class="min-w-0 flex-1 truncate text-[13px]">{{ c.name }}</span>
+          <Check v-if="c.index === current" class="size-3.5 shrink-0 text-accent" />
+          <span class="shrink-0 font-mono text-[12px] tabular-nums text-fg-3">{{ (c.score * 100).toFixed(0) }}</span>
+        </button>
+      </div>
       <button
         type="button"
         role="option"
         :aria-selected="false"
-        class="flex h-11 w-full items-center gap-2.5 border-t border-line px-2.5 text-left text-[13px] text-fg-2 transition-colors"
+        class="flex h-11 w-full shrink-0 items-center gap-2.5 border-t border-line px-2.5 text-left text-[13px] text-fg-2 transition-colors"
         :class="active === candidates.length ? 'bg-panel-2' : 'hover:bg-panel-2'"
         @pointerenter="active = candidates.length"
         @click="choose(candidates.length)"

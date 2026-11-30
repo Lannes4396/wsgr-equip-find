@@ -1,9 +1,9 @@
 /// <reference lib="webworker" />
 import * as ort from 'onnxruntime-web/wasm'
-import { cellTensor, CLASSIFY_SIZE } from '../core/classify'
+import { cellTensor, CLASSIFY_SIZE, CAND_LIMIT } from '../core/classify'
 import { DETECT_CONF, DETECT_IOU, decode, nms } from '../core/detect'
 import { parseLibrary, type Library } from '../core/library'
-import { topK } from '../core/match'
+import { pickCandidates, topK } from '../core/match'
 import { orderBoxes } from '../core/order'
 import { PAD, padChw, TILE, tilesFor } from '../core/preprocess'
 import type { Box, CellInfo } from '../core/types'
@@ -174,18 +174,15 @@ async function cellsFor(
   slots.forEach((boxIndex, n) => {
     const base = n * lib.dim
     const vec = vectors.subarray(base, base + lib.dim)
-    const hits = topK(vec, lib.bank, lib.rows, lib.dim, 5)
-    const top5 = hits.map((hit) => {
-      const rec = lib.records[hit.slot]
-      return { index: rec.index, score: hit.score, name: rec.name }
-    })
+    const hits = topK(vec, lib.bank, lib.rows, lib.dim, CAND_LIMIT)
+    const cands = pickCandidates(hits, (slot) => lib.records[slot])
     const best = lib.records[hits[0].slot]
     cells[boxIndex] = {
       index: best.index,
       name: best.name,
       score: hits[0].score,
       margin: hits[0].score - (hits[1]?.score ?? 0),
-      top5,
+      cands,
     }
   })
   return cells

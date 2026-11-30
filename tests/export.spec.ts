@@ -21,7 +21,7 @@ const cell = (index: number, name = '头盔'): CellInfo => ({
   name,
   score: 0.9,
   margin: 0.1,
-  top5: [],
+  cands: [],
 })
 
 describe('labelLines', () => {

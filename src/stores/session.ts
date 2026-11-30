@@ -409,7 +409,7 @@ export const useSessionStore = defineStore('session', () => {
         name,
         score: base?.score ?? 0,
         margin: base?.margin ?? 0,
-        top5: base?.top5 ?? [],
+        cands: base?.cands ?? [],
         manual: true,
       },
     }

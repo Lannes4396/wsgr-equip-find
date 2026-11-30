@@ -1,4 +1,5 @@
-import type { Hit } from './types'
+import { CAND_MIN } from './classify'
+import type { Candidate, Hit } from './types'
 
 /** 查询向量已 L2 归一化，库行也是，点积即余弦。 */
 export function topK(
@@ -35,4 +36,19 @@ export function similarSlots(bank: Float32Array, rows: number, dim: number, slot
   }
   out.sort((a, b) => b.score - a.score)
   return out.slice(0, Math.min(k, out.length))
+}
+/**
+ * 下拉里要列的候选：相似度到下限的都留下，第一名无条件保留，免得下拉空着。
+ * 行名由调用方按 slot 取，这一层不认识图鉴结构。
+ */
+export function pickCandidates(
+  hits: readonly Hit[],
+  record: (slot: number) => { index: number; name: string },
+): Candidate[] {
+  return hits
+    .filter((hit, i) => i === 0 || hit.score >= CAND_MIN)
+    .map((hit) => {
+      const rec = record(hit.slot)
+      return { index: rec.index, score: hit.score, name: rec.name }
+    })
 }

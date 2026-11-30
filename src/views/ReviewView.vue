@@ -71,7 +71,7 @@ const dropCandidates = computed(() => {
   const at = drop.value
   if (!at) return []
   const page = session.pages.find((p) => p.id === at.pageId)
-  return page ? (pageSlots(page).find((s) => s.id === at.id)?.cell?.top5 ?? []) : []
+  return page ? (pageSlots(page).find((s) => s.id === at.id)?.cell?.cands ?? []) : []
 })
 const dropCurrent = computed(() => {
   const at = drop.value

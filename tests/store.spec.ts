@@ -17,7 +17,7 @@ function record(over: Record<string, unknown> = {}) {
       removed: [],
       added: [{ id: 'u1', box }],
       placed: { d1: box },
-      cells: { d1: { index: 3, name: '某装备', score: 0.8, margin: 0.2, top5: [] } },
+      cells: { d1: { index: 3, name: '某装备', score: 0.8, margin: 0.2, cands: [] } },
     },
     ...over,
   }
@@ -61,5 +61,19 @@ describe('isStoredPage', () => {
   it('不是对象时拒绝', () => {
     expect(isStoredPage(null)).toBe(false)
     expect(isStoredPage('p1')).toBe(false)
+  })
+})
+
+describe('旧记录的候选字段', () => {
+  it('top5 形状的候选照样能读出来', () => {
+    const legacy = record({
+      edits: {
+        removed: [],
+        added: [],
+        placed: {},
+        cells: { d1: { index: 3, name: '某装备', score: 0.8, margin: 0.2, top5: [] } },
+      },
+    })
+    expect(isStoredPage(legacy)).toBe(true)
   })
 })

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { decode, nms } from '../src/core/detect'
 import { parseLibrary } from '../src/core/library'
-import { similarSlots, topK } from '../src/core/match'
+import { CAND_MIN } from '../src/core/classify'
+import { pickCandidates, similarSlots, topK } from '../src/core/match'
 import { containerOrder, refOrder } from '../src/core/order'
 import { PAD, padChw, tilesFor } from '../src/core/preprocess'
 import { resizeRgbChw } from '../src/core/resize'
@@ -260,7 +261,7 @@ describe('parseLibrary', () => {
     expect(lib.bank[4]).toBe(1)
   })
 
-  it('indices 里的 -1 与 -2 认成没有装备与无法装备', () => {
+  it('indices 里的 -1 与 -2 认成空格与非装备格', () => {
     const lib = parseLibrary(equip, binFile(4, 3, undefined, { indices: [5, 9, -1, -2] }))
     expect(lib.records.map((r) => r.index)).toEqual([5, 9, -1, -2])
     expect(lib.records.map((r) => r.name)).toEqual(['A', 'B', '没有装备', '无法装备'])
@@ -311,3 +312,28 @@ function halfOf(v: number): number {
   if (v === 0.5) return 0x3800
   throw new Error(`测试里没有 ${v} 的半精度写法`)
 }
+
+describe('pickCandidates', () => {
+  const rec = (slot: number) => ({ index: slot + 1, name: `第 ${slot + 1} 件` })
+
+  it('相似度到下限的候选都留下，顺序照相似度', () => {
+    const hits = [
+      { slot: 0, score: 0.9 },
+      { slot: 1, score: 0.4 },
+      { slot: 2, score: CAND_MIN },
+    ]
+    expect(pickCandidates(hits, rec).map((c) => c.score)).toEqual([0.9, 0.4, CAND_MIN])
+  })
+
+  it('低于下限的只留第一名，剩下的不往下拉里放', () => {
+    const hits = [
+      { slot: 3, score: 0.12 },
+      { slot: 4, score: 0.1 },
+    ]
+    expect(pickCandidates(hits, rec)).toEqual([{ index: 4, score: 0.12, name: '第 4 件' }])
+  })
+
+  it('没有命中时返回空数组', () => {
+    expect(pickCandidates([], rec)).toEqual([])
+  })
+})
