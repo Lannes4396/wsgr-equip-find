@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { Image, Trash2 } from 'lucide-vue-next'
 import type { Slot } from '@/core/types'
 import { slotLabel } from '@/lib/labels'
-import { useModelStore } from '@/stores/model'
 import CropThumb from './CropThumb.vue'
 import EquipDrop from './EquipDrop.vue'
 import EquipIcon from './EquipIcon.vue'
@@ -30,13 +29,10 @@ const emit = defineEmits<{
   hover: [string | null]
 }>()
 
-const model = useModelStore()
 const thumb = ref<HTMLButtonElement | null>(null)
 
 const cell = computed(() => props.slot.cell)
-const record = computed(() => (cell.value && cell.value.index >= 0 ? model.byIndex.get(cell.value.index) : undefined))
 const label = computed(() => (cell.value ? slotLabel(cell.value.index, cell.value.name) : '未分类'))
-const kind = computed(() => (cell.value ? (record.value?.type ?? '') : ''))
 </script>
 
 <template>
@@ -71,7 +67,6 @@ const kind = computed(() => (cell.value ? (record.value?.type ?? '') : ''))
     </button>
     <div class="min-w-0 flex-1">
       <p class="truncate text-[13px] leading-5" :class="cell ? 'text-fg' : 'text-fg-3'">{{ label }}</p>
-      <p v-if="kind" class="truncate text-[12px] leading-4 text-fg-3">{{ kind }}</p>
     </div>
     <button
       type="button"
