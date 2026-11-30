@@ -21,11 +21,15 @@ interface HistoryEntry {
 const MAX_SIDE = 10000
 const MAX_PIXELS = 32e6
 const HISTORY_DEPTH = 60
+/** 同一个字段连续改动的合并窗口：滚轮一格一格拨，撤销时算一步。 */
+const MERGE_MS = 600
 
 const client = new InferClient()
 let nextPage = 0
 let nextDrawn = 0
 let assetsReady = false
+let editKey: string | null = null
+let editAt = 0
 
 function emptyEdits(): Edits {
   return { removed: [], added: [], placed: {}, cells: {} }
@@ -287,9 +291,22 @@ export const useSessionStore = defineStore('session', () => {
     future.value = []
   }
 
-  /** 拖动这类连续编辑在开始时存一次快照，之后的每帧只改位置。 */
-  function beginEdit(): void {
-    if (active.value) snapshot(active.value)
+  /**
+   * 拖动、滚轮这类连续编辑在开始时存一次快照，之后的每帧只改位置。
+   * 带 key 的连续编辑（滚轮一格一格改同一个数）合进同一个撤销单元，换了格子或字段、
+   * 或者停顿超过 MERGE_MS 就重新开一个。
+   */
+  function beginEdit(key?: string): void {
+    const page = active.value
+    if (!page) return
+    const now = Date.now()
+    if (key !== undefined && key === editKey && now - editAt < MERGE_MS) {
+      editAt = now
+      return
+    }
+    editKey = key ?? null
+    editAt = now
+    snapshot(page)
   }
 
   function undo(): void {
@@ -300,6 +317,7 @@ export const useSessionStore = defineStore('session', () => {
     page.edits = entry.edits
     history.value = history.value.slice(0, -1)
     activeId.value = page.id
+    editKey = null
     clearSelection()
   }
 
@@ -311,6 +329,7 @@ export const useSessionStore = defineStore('session', () => {
     page.edits = entry.edits
     future.value = future.value.slice(0, -1)
     activeId.value = page.id
+    editKey = null
     clearSelection()
   }
 

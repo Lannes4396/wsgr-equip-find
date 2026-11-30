@@ -104,35 +104,35 @@ function toggleSection(id: string): void {
   collapsed.value = next
 }
 
-function place(id: FrameId, box: Box): void {
+function place(id: FrameId, box: Box, field: string): void {
   const page = session.active
   if (!page) return
-  session.beginEdit()
+  session.beginEdit(`${id}:${field}`)
   session.placeFrame(id, clampBox(box, page.width, page.height))
 }
 
 function setX(id: FrameId, x: number): void {
   const slot = rows.value.find((s) => s.id === id)
   if (!slot) return
-  place(id, { ...slot.box, x0: x, x1: x + (slot.box.x1 - slot.box.x0) })
+  place(id, { ...slot.box, x0: x, x1: x + (slot.box.x1 - slot.box.x0) }, 'x')
 }
 
 function setY(id: FrameId, y: number): void {
   const slot = rows.value.find((s) => s.id === id)
   if (!slot) return
-  place(id, { ...slot.box, y0: y, y1: y + (slot.box.y1 - slot.box.y0) })
+  place(id, { ...slot.box, y0: y, y1: y + (slot.box.y1 - slot.box.y0) }, 'y')
 }
 
 function setW(id: FrameId, w: number): void {
   const slot = rows.value.find((s) => s.id === id)
   if (!slot) return
-  place(id, { ...slot.box, x1: slot.box.x0 + Math.max(4, w) })
+  place(id, { ...slot.box, x1: slot.box.x0 + Math.max(4, w) }, 'w')
 }
 
 function setH(id: FrameId, h: number): void {
   const slot = rows.value.find((s) => s.id === id)
   if (!slot) return
-  place(id, { ...slot.box, y1: slot.box.y0 + Math.max(4, h) })
+  place(id, { ...slot.box, y1: slot.box.y0 + Math.max(4, h) }, 'h')
 }
 
 function select(id: FrameId): void {
@@ -325,7 +325,7 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
     </div>
 
     <div v-else-if="mode === 'box'" class="flex min-h-0 flex-1">
-      <div class="flex w-16 shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-line bg-panel p-1.5">
+      <div class="flex w-24 shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-line bg-panel p-1.5">
         <button
           v-for="page in session.pages"
           :key="page.id"
@@ -335,7 +335,7 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
           :aria-label="page.file.name"
           @click="session.selectPage(page.id)"
         >
-          <PageThumb :file="page.file" :height="36" :max-width="48" />
+          <PageThumb :file="page.file" :height="46" :max-width="70" />
           <span
             class="absolute -top-1 -right-1 hidden rounded-full bg-panel text-fg-3 group-hover:block hover:text-danger"
             @click.stop="session.removePage(page.id)"
@@ -345,7 +345,7 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
         </button>
       </div>
 
-      <div class="relative min-w-0 flex-1">
+      <div class="relative w-1/2 min-w-0 shrink-0">
         <StageCanvas
           :bitmap="bitmap"
           :slots="stageSlots"
@@ -362,35 +362,48 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
         />
       </div>
 
-      <div ref="list" class="w-[380px] shrink-0 overflow-y-auto border-l border-line bg-panel">
-        <p class="sticky top-0 z-1 border-b border-line bg-panel px-2 py-1.5 text-[11.5px] text-fg-3">
-          {{ rows.length }} 个框 · 滚轮改数值 · Delete 删框
+      <div ref="list" class="min-w-0 flex-1 overflow-y-auto border-l border-line bg-panel">
+        <p class="sticky top-0 z-1 border-b border-line bg-panel px-3 py-2 text-[11.5px] text-fg-3">
+          {{ rows.length }} 个框 · 输入框上滚动滚轮改数值（按住 Shift 一次 10 像素）· Delete 删框
         </p>
         <div
           v-for="(slot, i) in rows"
           :key="slot.id"
           :data-box="slot.id"
-          class="flex h-8 items-center gap-1 border-b border-line/60 px-1.5"
+          class="flex h-[60px] items-center gap-2 border-b border-line/60 px-3"
           :class="slot.id === session.selectedId ? 'bg-accent/8' : 'hover:bg-panel-2'"
           @click="select(slot.id)"
           @pointerenter="hoverRow = slot.id"
           @pointerleave="hoverRow = null"
         >
-          <span class="w-4 shrink-0 text-right font-mono text-[11px] tabular-nums text-fg-3">{{ i + 1 }}</span>
-          <span class="grid h-6 w-8 shrink-0 place-items-center overflow-hidden rounded bg-panel-2">
-            <CropThumb v-if="bitmap" :bitmap="bitmap" :box="slot.box" :height="24" />
+          <span class="w-5 shrink-0 text-right font-mono text-[12px] tabular-nums text-fg-3">{{ i + 1 }}</span>
+          <span class="grid h-11 w-[68px] shrink-0 place-items-center overflow-hidden rounded bg-panel-2">
+            <CropThumb v-if="bitmap" :bitmap="bitmap" :box="slot.box" :height="44" />
           </span>
           <Segmented
             :model-value="String(slot.box.cls)"
             :options="CLS"
-            size="sm"
             class="shrink-0"
             @update:model-value="session.setCls(slot.id, Number($event))"
           />
-          <CoordInput :value="slot.box.x0" label="X" :min="0" @commit="setX(slot.id, $event)" />
-          <CoordInput :value="slot.box.y0" label="Y" :min="0" @commit="setY(slot.id, $event)" />
-          <CoordInput :value="slot.box.x1 - slot.box.x0" label="宽" :min="4" @commit="setW(slot.id, $event)" />
-          <CoordInput :value="slot.box.y1 - slot.box.y0" label="高" :min="4" @commit="setH(slot.id, $event)" />
+          <div class="ml-auto flex min-w-0 items-center gap-1.5">
+            <CoordInput :value="slot.box.x0" label="X" :min="0" class="w-[64px] min-w-[46px]" @commit="setX(slot.id, $event)" />
+            <CoordInput :value="slot.box.y0" label="Y" :min="0" class="w-[64px] min-w-[46px]" @commit="setY(slot.id, $event)" />
+            <CoordInput
+              :value="slot.box.x1 - slot.box.x0"
+              label="宽"
+              :min="4"
+              class="w-[64px] min-w-[46px]"
+              @commit="setW(slot.id, $event)"
+            />
+            <CoordInput
+              :value="slot.box.y1 - slot.box.y0"
+              label="高"
+              :min="4"
+              class="w-[64px] min-w-[46px]"
+              @commit="setH(slot.id, $event)"
+            />
+          </div>
           <Button variant="ghost" size="icon-xs" :aria-label="`删掉第 ${i + 1} 个框`" @click.stop="remove(slot.id)">
             <Trash2 />
           </Button>
