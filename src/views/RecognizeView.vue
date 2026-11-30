@@ -122,6 +122,16 @@ function onCellTap(id: string): void {
   if (single.value && at) shipSheet.value = { fleet: at.fleet, ship: at.ship }
 }
 
+/** 悬停即选中：指针落在哪一格，哪一格就是当前格，右侧列表跟着展开、滚到它。 */
+function hoverSlot(id: string | null): void {
+  hoverId.value = id
+  if (id) session.selectSlot(id)
+}
+
+function onStageHover(e: { id: string | null }): void {
+  hoverSlot(e.id)
+}
+
 function toggle(id: string): void {
   openFor.value = openFor.value === id ? null : id
   session.selectSlot(id)
@@ -228,7 +238,7 @@ onBeforeUnmount(() => {
           @pick="pickFrom"
           @browse="browse"
           @close-drop="openFor = null"
-          @hover="hoverId = $event"
+          @hover="hoverSlot"
         />
       </aside>
       <div class="relative min-w-0 flex-1">
@@ -248,7 +258,7 @@ onBeforeUnmount(() => {
           @draw="session.addDrawn($event)"
           @commit="session.beginEdit()"
           @move="(id, box) => session.placeFrame(id, box)"
-          @hover="hoverId = $event.id"
+          @hover="onStageHover"
         />
         <div
           v-if="session.running"
@@ -290,7 +300,7 @@ onBeforeUnmount(() => {
           @pick="pickFrom"
           @browse="browse"
           @close-drop="openFor = null"
-          @hover="hoverId = $event"
+          @hover="hoverSlot"
         />
       </aside>
       <div class="relative min-w-0 flex-1">
@@ -310,7 +320,7 @@ onBeforeUnmount(() => {
           @draw="session.addDrawn($event)"
           @commit="session.beginEdit()"
           @move="(id, box) => session.placeFrame(id, box)"
-          @hover="hoverId = $event.id"
+          @hover="onStageHover"
         />
         <div
           v-if="session.running"
@@ -336,7 +346,7 @@ onBeforeUnmount(() => {
           @select="onCellTap($event)"
           @select-ship="onShipKey"
           @blank="session.clearSelection()"
-          @hover="hoverId = $event.id"
+          @hover="onStageHover"
         />
         <p v-if="session.error" class="absolute inset-x-3 top-3 rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger">
           {{ session.error }}
@@ -400,7 +410,7 @@ onBeforeUnmount(() => {
           @pick="pickFrom"
           @browse="browse"
           @close-drop="openFor = null"
-          @hover="hoverId = $event"
+          @hover="hoverSlot"
         />
       </div>
     </div>
