@@ -1,4 +1,20 @@
-import type { PageModel, Slot } from './types'
+import type { CellInfo, PageModel, Slot } from './types'
+
+/**
+ * 手动换成另一件装备：相似度取那一件的候选分数，没有对应候选就沿用原来的结果。
+ * 用户在图鉴里翻出来的装备没有候选分数，这时沿用旧分数会显示成另一件装备的相似度，所以没有候选就不动它。
+ */
+export function pickCell(base: CellInfo | null, index: number, name: string): CellInfo {
+  const picked = base?.cands.find((c) => c.index === index)
+  return {
+    index,
+    name,
+    score: picked?.score ?? base?.score ?? 0,
+    margin: base?.margin ?? 0,
+    cands: base?.cands ?? [],
+    manual: true,
+  }
+}
 
 /**
  * 工作集 = `layout ?? detect`；显示 = 工作集 − `edits.removed` + `edits.added`，

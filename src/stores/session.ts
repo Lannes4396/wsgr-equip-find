@@ -4,7 +4,7 @@ import { clampBox } from '@/core/edit'
 import { layoutBoxes } from '@/core/layout'
 import { SPECIAL_SLOTS } from '@/core/library'
 import { groupShips } from '@/core/ships'
-import { pageSlots } from '@/core/slots'
+import { pageSlots, pickCell } from '@/core/slots'
 import type { Box, Edits, Frame, FrameId, PageModel, Slot } from '@/core/types'
 import { loadPages, requestPersistent, savePages, type StoredPage } from '@/platform/store'
 import type { RecognizeProgress } from '@/workers/protocol'
@@ -401,18 +401,8 @@ export const useSessionStore = defineStore('session', () => {
     if (!page || !slot) return
     snapshot(page)
     const name = index >= 0 ? (model.byIndex.get(index)?.name ?? '') : (SPECIAL_SLOTS[index] ?? '')
-    const base = slot.cell
-    page.edits.cells = {
-      ...page.edits.cells,
-      [id]: {
-        index,
-        name,
-        score: base?.score ?? 0,
-        margin: base?.margin ?? 0,
-        cands: base?.cands ?? [],
-        manual: true,
-      },
-    }
+    page.edits.cells = { ...page.edits.cells, [id]: pickCell(slot.cell, index, name) }
+
   }
 
   /** 回到检测结果：丢 layout 与改动，自定义装备和手选的装备、分类缓存都留着。 */

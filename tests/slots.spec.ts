@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pageSlots } from '../src/core/slots'
+import { pageSlots, pickCell } from '../src/core/slots'
 import type { Box, CellInfo, PageModel } from '../src/core/types'
 
 function box(x: number, cls = 0): Box {
@@ -61,5 +61,34 @@ describe('pageSlots', () => {
     const slots = pageSlots(p)
     expect(slots[0].cell).toBeNull()
     expect(slots[1].cell).toBe(cell)
+  })
+})
+
+describe('pickCell', () => {
+  const base: CellInfo = {
+    index: 3,
+    name: '某装备',
+    score: 0.8,
+    margin: 0.2,
+    cands: [
+      { index: 3, score: 0.8, name: '某装备' },
+      { index: 12, score: 0.55, name: '另一件' },
+    ],
+  }
+
+  it('换成候选里的另一件时用那一件的相似度', () => {
+    const picked = pickCell(base, 12, '另一件')
+    expect(picked.index).toBe(12)
+    expect(picked.score).toBe(0.55)
+    expect(picked.manual).toBe(true)
+  })
+
+  it('候选里没有这一件时沿用原来的相似度', () => {
+    const picked = pickCell(base, 99, '图鉴里翻出来的')
+    expect(picked.score).toBe(0.8)
+  })
+
+  it('还没分类时相似度记 0', () => {
+    expect(pickCell(null, 7, '新选的').score).toBe(0)
   })
 })
