@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { Github, PenLine } from 'lucide-vue-next'
+import { GAME, MOE, NGA, REPOS, STAR_TIP, WIKI } from './lib/links'
 import BootGate from './components/BootGate.vue'
 import ModelStatus from './components/ModelStatus.vue'
 import ToastHost from './components/ui/ToastHost.vue'
@@ -14,6 +15,7 @@ const model = useModelStore()
 /** 资源没就绪时整页挡在开屏后面，键盘与指针都进不来。 */
 const busy = computed(() => model.state !== 'ready')
 const REPO = 'https://github.com/Lannes4396/zjsnr-equip-find'
+const LINK = 'text-fg-2 underline decoration-line-2 underline-offset-2 hover:text-fg'
 const nav = [{ to: '/', label: '识别' }]
 
 onMounted(() => {
@@ -79,6 +81,41 @@ onMounted(() => {
     <main :inert="busy" class="min-h-0 flex-1">
       <RouterView />
     </main>
+
+    <footer class="shrink-0 border-t border-line bg-panel px-4 py-2 sm:px-6">
+      <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5">
+        <p class="hidden min-w-0 text-[11px] leading-[17px] text-fg-3 md:block">
+          装备数据和贴图来自于<a :class="LINK" :href="WIKI" target="_blank" rel="noopener">舰R百科</a>，战利品兑换指南来自于<a
+            :class="LINK"
+            :href="NGA"
+            target="_blank"
+            rel="noopener"
+            >NGA论坛</a
+          >。所有数据及美术资源均来自《<a :class="LINK" :href="GAME" target="_blank" rel="noopener">战舰少女R</a>》，版权归属于<a
+            :class="LINK"
+            :href="MOE"
+            target="_blank"
+            rel="noopener"
+            >幻萌网络</a
+          >，网页为免费分享的辅助工具，与幻萌网络无从属或合作关系。
+        </p>
+        <nav class="ml-auto flex shrink-0 items-center gap-4">
+          <a
+            v-for="repo in REPOS"
+            :key="repo.href"
+            :href="repo.href"
+            target="_blank"
+            rel="noopener"
+            :title="STAR_TIP"
+            class="inline-flex items-center gap-1.5 text-[11px] text-fg-3 transition-colors hover:text-fg-2"
+          >
+            <Github class="size-3" />
+            {{ repo.title }}
+          </a>
+        </nav>
+      </div>
+    </footer>
+
     <ToastHost />
     <BootGate />
   </div>

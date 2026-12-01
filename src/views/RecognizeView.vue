@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import { ImagePlus, PanelLeft } from 'lucide-vue-next'
 import { usePageBitmap } from '@/composables/pageBitmap'
-import { useShare } from '@/composables/share'
 import { useToast } from '@/lib/toast'
 import { placePopover } from '@/core/popover'
 import { useSessionStore } from '@/stores/session'
@@ -19,7 +18,6 @@ import StageCanvas from '@/components/StageCanvas.vue'
 const session = useSessionStore()
 const toast = useToast()
 const bitmap = usePageBitmap(computed(() => session.active?.file ?? null))
-const share = useShare(bitmap, session)
 
 const wide = ref(matchMedia('(min-width: 1100px)').matches)
 const single = ref(matchMedia('(max-width: 767px)').matches)
@@ -269,11 +267,6 @@ function dragStart(e: PointerEvent): void {
   addEventListener('pointerup', up)
 }
 
-async function save(): Promise<void> {
-  if (share.canNative) await share.native()
-  else await share.download()
-}
-
 /** 布局切换会换掉画布节点，用函数式 ref 把尺寸与位置的观察器跟着挪过去。 */
 function setStageBox(el: Element | ComponentPublicInstance | null): void {
   stageObserver?.disconnect()
@@ -407,7 +400,7 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <aside class="w-[clamp(260px,22vw,300px)] shrink-0 overflow-y-auto border-l border-line bg-panel">
-        <PlayerActions :bitmap="bitmap" :single="false" @open="pick" @all="allSheet = true" @save="save" />
+        <PlayerActions @open="pick" />
       </aside>
     </div>
 
@@ -415,7 +408,7 @@ onBeforeUnmount(() => {
     <div v-else-if="!single" class="flex min-h-0 flex-1">
       <aside class="flex w-[clamp(360px,42vw,460px)] shrink-0 flex-col border-r border-line bg-panel">
         <div class="shrink-0 border-b border-line">
-          <PlayerActions :bitmap="bitmap" :single="false" :compact="true" @open="pick" @all="allSheet = true" @save="save" />
+          <PlayerActions @open="pick" />
         </div>
         <p v-if="session.error" class="border-b border-danger/30 bg-danger/8 px-3 py-2 text-[12.5px] text-danger">
           {{ session.error }}
@@ -484,8 +477,25 @@ onBeforeUnmount(() => {
           @blank="session.clearSelection()"
           @hover="onStageHover"
         />
-        <p v-if="session.error" class="absolute inset-x-3 top-3 rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger">
+        <button
+          type="button"
+          class="absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/95 px-2.5 py-1.5 text-[12px] shadow-sm hover:bg-panel-2"
+          @click="allSheet = true"
+        >
+          <PanelLeft class="size-4" />
+          全部结果
+        </button>
+        <p
+          v-if="session.error"
+          class="absolute inset-x-3 bottom-3 z-20 rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger"
+        >
           {{ session.error }}
+        </p>
+        <p
+          v-if="session.active && stageSlots.length"
+          class="pointer-events-none absolute top-3 right-3 z-10 rounded-full border border-line bg-panel/90 px-2.5 py-1 text-[11.5px] text-fg-2 shadow-sm"
+        >
+          点击装备格查看详情
         </p>
         <div
           v-if="session.running"
@@ -495,7 +505,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="shrink-0 border-t border-line bg-panel">
-        <PlayerActions :bitmap="bitmap" single @open="pick" @all="allSheet = true" @save="save" />
+        <PlayerActions @open="pick" />
       </div>
     </template>
 

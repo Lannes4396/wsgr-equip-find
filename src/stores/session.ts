@@ -95,6 +95,8 @@ function createSession(scope: PageScope) {
   const nonEquipCount = computed(
     () => shown.value.filter((s) => s.cell && s.cell.index < 0).length,
   )
+  /** 按游戏布局修正会把框集整份换掉，之后再按置信度筛就看不出改了哪里，所以界面要停用滑块。 */
+  const layoutFixed = computed(() => active.value?.layout != null)
 
   function fail(e: unknown): void {
     if (e instanceof Error && e.message === '已取消') {
@@ -550,6 +552,7 @@ function createSession(scope: PageScope) {
     grouped,
     selected,
     nonEquipCount,
+    layoutFixed,
     open,
     detect,
     classify,

@@ -1,24 +1,18 @@
 <script setup lang="ts">
-import { Download, ImagePlus, Images, LayoutGrid, RotateCcw, Trash2, X } from 'lucide-vue-next'
+import { computed } from 'vue'
+import { ImagePlus, LayoutGrid, RotateCcw, Trash2, X } from 'lucide-vue-next'
 import { useSessionStore } from '@/stores/session'
 import Button from '@/components/ui/Button.vue'
 
-const props = defineProps<{
-  bitmap: ImageBitmap | null
-  single: boolean
-  compact?: boolean
-}>()
-
 const emit = defineEmits<{
   open: []
-  all: []
-  save: []
 }>()
 
 const session = useSessionStore()
 
-const REPO = 'https://github.com/Lannes4396/zjsnr-equip-find'
-const MODEL_REPO = 'https://github.com/Lannes4396/equip-find-model'
+const THRESHOLD_TIP = '低于这个值的格子不列出；按游戏布局修正后不再按置信度筛选，撤回全部改动可恢复'
+
+const percent = computed(() => Math.round(session.threshold * 100))
 
 function onSlide(e: Event): void {
   session.threshold = Number((e.target as HTMLInputElement).value)
@@ -34,77 +28,65 @@ function fixLayout(): void {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2.5 p-3">
-    <div class="flex flex-wrap gap-2">
-      <Button variant="default" size="sm" @click="emit('open')">
+  <div class="flex h-full flex-col gap-3 p-3">
+    <div class="flex gap-2">
+      <Button variant="default" size="sm" class="flex-1" @click="emit('open')">
         <ImagePlus />
         打开图片
       </Button>
-      <Button v-if="session.active" variant="outline" size="sm" @click="session.closeImage()">
+      <Button v-if="session.active" variant="outline" size="sm" class="flex-1" @click="session.closeImage()">
         <X />
         关闭图片
       </Button>
-      <Button v-if="props.single" variant="outline" size="sm" @click="emit('all')">
-        <Images />
-        全部结果
-      </Button>
     </div>
 
-    <label class="block">
-      <span class="flex items-baseline justify-between text-[12px] text-fg-2">
+    <label class="block" :title="THRESHOLD_TIP">
+      <span
+        class="flex items-baseline justify-between text-[12px]"
+        :class="session.layoutFixed ? 'text-fg-3' : 'text-fg-2'"
+      >
         置信度
-        <span class="font-mono tabular-nums text-fg-2">{{ Math.round(session.threshold * 100) }}%</span>
+        <span class="font-mono tabular-nums">{{ percent }}%</span>
       </span>
       <input
         type="range"
         min="0.05"
         max="1"
         step="0.01"
-        class="mt-1 w-full accent-accent"
+        class="mt-1 w-full accent-accent disabled:opacity-45"
         :value="session.threshold"
+        :disabled="session.layoutFixed"
         aria-label="置信度"
-        :aria-valuetext="`${Math.round(session.threshold * 100)}%`"
+        :aria-valuetext="`${percent}%`"
         @input="onSlide"
       />
     </label>
 
-    <div class="flex flex-wrap gap-2">
-      <Button variant="secondary" size="sm" :disabled="!props.bitmap" @click="emit('save')">
-        <Download />
-        保存结果
-      </Button>
+    <div class="grid grid-cols-2 gap-2">
       <Button
-        v-if="session.nonEquipCount"
-        variant="outline"
+        class="col-span-2"
         size="sm"
-        :disabled="session.running"
-        @click="session.cleanNonEquip()"
+        :variant="session.layoutFixed ? 'default' : 'outline'"
+        :aria-pressed="session.layoutFixed"
+        :disabled="session.running || !session.active || session.layoutFixed"
+        @click="fixLayout"
       >
-        <Trash2 />
-        清理非装备项（{{ session.nonEquipCount }}）
-      </Button>
-      <Button variant="outline" size="sm" :disabled="session.running || !session.active" @click="fixLayout">
         <LayoutGrid />
         按游戏布局修正
       </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        :disabled="session.running || !session.nonEquipCount"
+        @click="session.cleanNonEquip()"
+      >
+        <Trash2 />
+        删除空格（{{ session.nonEquipCount }}）
+      </Button>
       <Button variant="ghost" size="sm" :disabled="session.running || !session.active" @click="reset">
         <RotateCcw />
-        重置编辑
+        撤回全部改动
       </Button>
     </div>
-
-    <template v-if="!props.compact">
-      <p class="text-[12px] leading-relaxed text-fg-3">
-        点截图里的船选中四格，点某一格看这一格；点列表里那一格的图鉴图，可以换成别的装备。空白处拖出一个矩形就是加一件自定义装备，选中后按 Delete 删掉。拖动置信度只影响列出哪些格子，不改检测结果。
-      </p>
-      <div class="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-fg-3">
-        <a class="underline decoration-line-2 underline-offset-2 hover:text-fg-2" :href="REPO" target="_blank" rel="noopener">
-          网页仓库
-        </a>
-        <a class="underline decoration-line-2 underline-offset-2 hover:text-fg-2" :href="MODEL_REPO" target="_blank" rel="noopener">
-          模型仓库
-        </a>
-      </div>
-    </template>
   </div>
 </template>
