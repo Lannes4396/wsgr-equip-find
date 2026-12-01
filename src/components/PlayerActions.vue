@@ -62,7 +62,8 @@ function fixLayout(): void {
         step="0.01"
         class="mt-1 w-full accent-accent"
         :value="session.threshold"
-        aria-label="置信度"`n        :aria-valuetext="`${Math.round(session.threshold * 100)}%`"
+        aria-label="置信度"
+        :aria-valuetext="`${Math.round(session.threshold * 100)}%`"
         @input="onSlide"
       />
     </label>
