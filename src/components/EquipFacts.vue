@@ -76,7 +76,7 @@ const columns = computed(() =>
       {{ name || record.name }}
     </p>
 
-    <span ref="labelEl" class="px-1.5 text-[12px] text-fg-3">装备属性</span>
+    <span ref="labelEl" class="px-1.5 text-[12px] whitespace-nowrap text-fg-3">装备属性</span>
     <span v-if="stat.length" class="flex min-w-0 flex-wrap items-center gap-1">
       <span
         v-for="(fact, i) in stat"
@@ -90,13 +90,13 @@ const columns = computed(() =>
     <span v-else class="text-[13px] text-fg-3">没有加成</span>
 
     <template v-if="effect.length">
-      <span class="px-1.5 text-[12px] text-fg-3">特殊效果</span>
+      <span class="px-1.5 text-[12px] whitespace-nowrap text-fg-3">特殊效果</span>
       <span class="min-w-0 truncate text-[13px] leading-[19px] font-medium text-cls2" :title="effectText">
         {{ effectText }}
       </span>
     </template>
 
-    <span class="px-1.5 text-[12px] text-fg-3">获取方式</span>
+    <span class="px-1.5 text-[12px] whitespace-nowrap text-fg-3">获取方式</span>
     <span v-if="obtain.length" class="flex min-w-0 flex-wrap items-center gap-1" :title="hint(obtain)">
       <span
         v-for="(fact, i) in obtain"

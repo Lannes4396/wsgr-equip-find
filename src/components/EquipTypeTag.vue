@@ -20,7 +20,7 @@ const tone = computed(() => TONES.find(([pattern]) => pattern.test(props.type ??
 <template>
   <span
     v-if="type"
-    class="shrink-0 rounded-md px-1.5 py-px text-[12px] leading-[18px] font-medium ring-1 ring-inset"
+    class="shrink-0 rounded-md px-1.5 py-px text-[12px] leading-[18px] font-medium whitespace-nowrap ring-1 ring-inset"
     :class="tone"
   >
     {{ type }}
