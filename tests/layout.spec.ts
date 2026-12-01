@@ -13,42 +13,50 @@ function cell(cx: number, cy: number, size: number, score = 0.9, cls = 0): Box {
 
 /** 田字船：左上角 (x, y)，格边长 size，格间距 gap。 */
 function squareShip(x: number, y: number, size = 40, gap = 6, score = 0.9): Box[] {
-  const step = size + gap
   return [
     box(x, y, x + size, y + size, score),
-    box(x + step, y, x + step + size, y + size, score),
-    box(x, y + step, x + size, y + step + size, score),
-    box(x + step, y + step, x + step + size, y + step + size, score),
+    box(x + size + gap, y, x + 2 * size + gap, y + size, score),
+    box(x, y + size + gap, x + size, y + 2 * size + gap, score),
+    box(x + size + gap, y + size + gap, x + 2 * size + gap, y + 2 * size + gap, score),
   ]
 }
 
-const widths = (out: Box[]): number[] => out.filter((b) => b.cls !== 2).map((b) => b.x1 - b.x0)
+/** 一字船：左上角 (x, y)，四格横排。 */
+function lineShip(x: number, y: number, size = 40, gap = 6): Box[] {
+  return Array.from({ length: 4 }, (_, i) =>
+    box(x + i * (size + gap), y, x + i * (size + gap) + size, y + size),
+  )
+}
 
-describe('layoutBoxes 定船与拟合', () => {
+const cellsOf = (out: Box[]): Box[] => out.filter((b) => b.cls !== 2)
+const containersOf = (out: Box[]): Box[] => out.filter((b) => b.cls === 2)
+const centerXs = (list: Box[]): number[] => list.map((b) => (b.x0 + b.x1) / 2)
+const widths = (list: Box[]): number[] => list.map((b) => b.x1 - b.x0)
+
+/** 拟合结果是解方程解出来的，比较时留浮点余量。 */
+function expectBox(actual: Box, expected: [number, number, number, number], cls = 0): void {
+  expect(actual.x0).toBeCloseTo(expected[0], 6)
+  expect(actual.y0).toBeCloseTo(expected[1], 6)
+  expect(actual.x1).toBeCloseTo(expected[2], 6)
+  expect(actual.y1).toBeCloseTo(expected[3], 6)
+  expect(actual.cls).toBe(cls)
+}
+
+describe('layoutBoxes 拟合', () => {
   it('略有偏差的四个格子被拟合成等间距网格', () => {
-    const cells = [
-      cell(29, 31, 39, 0.88),
-      cell(77, 29, 41, 0.91),
-      cell(31, 77, 39, 0.85),
-      cell(75, 75, 41, 0.93),
-    ]
+    const cells = [cell(29, 31, 39), cell(77, 29, 41), cell(31, 77, 39), cell(75, 75, 41)]
     const container = box(2, 2, 104, 104, 0.96, 2)
 
     const out = layoutBoxes([...cells, container])
 
     expect(out).toHaveLength(5)
-    expect(out.slice(0, 4)).toEqual([
-      box(10, 10, 50, 50, 1),
-      box(56, 10, 96, 50, 1),
-      box(10, 56, 50, 96, 1),
-      box(56, 56, 96, 96, 1),
-    ])
-    expect(widths(out).every((w) => w === 40)).toBe(true)
-    expect(out.map((b) => b.y1 - b.y0).slice(0, 4)).toEqual([40, 40, 40, 40])
-    // 列中心 30 与 76 的差就是节距
-    expect(out[1].x0 - out[0].x0).toBe(46)
-    expect(out[2].y0 - out[0].y0).toBe(46)
-    expect(out[4]).toEqual(box(10, 10, 96, 96, 1, 2))
+    expectBox(out[0], [10, 10, 50, 50])
+    expectBox(out[1], [56, 10, 96, 50])
+    expectBox(out[2], [10, 56, 50, 96])
+    expectBox(out[3], [56, 56, 96, 96])
+    expectBox(out[4], [10, 10, 96, 96], 2)
+    expect(out[1].x0 - out[0].x0).toBeCloseTo(46, 6)
+    expect(out[2].y0 - out[0].y0).toBeCloseTo(46, 6)
   })
 
   it('一字船的四个格子按中心 x 从左到右排', () => {
@@ -57,158 +65,145 @@ describe('layoutBoxes 定船与拟合', () => {
     const out = layoutBoxes(cells)
 
     expect(out).toHaveLength(5)
-    expect(out.slice(0, 4).map((b) => b.x0)).toEqual([10, 56, 102, 148])
-    expect(out.slice(0, 4).map((b) => b.y0)).toEqual([10, 10, 10, 10])
-    expect(out[4]).toEqual(box(10, 10, 188, 50, 1, 2))
+    expect(out.slice(0, 4).map((b) => b.x0)).toEqual([10, 56, 102, 148].map((v) => expect.closeTo(v, 6)))
+    expect(out.slice(0, 4).map((b) => b.y0)).toEqual([10, 10, 10, 10].map((v) => expect.closeTo(v, 6)))
+    expectBox(out[4], [10, 10, 188, 50], 2)
   })
 
-  it('缺一格时按网格补出 cls0 的框', () => {
-    const cells = [cell(30, 30, 40, 0.9), cell(76, 30, 40, 0.7), cell(30, 76, 40, 0.8)]
+  it('缺一格时按栅格补出 cls0 的框', () => {
+    const cells = [cell(30, 30, 40), cell(76, 30, 40), cell(30, 76, 40)]
 
     const out = layoutBoxes(cells)
 
     expect(out).toHaveLength(5)
-    expect(out[3]).toEqual(box(56, 56, 96, 96, 1, 0))
-    expect(out[4]).toEqual(box(10, 10, 96, 96, 1, 2))
-  })
-})
-
-describe('layoutBoxes 排除离群', () => {
-  it('尺寸离群的格子被丢弃，也不参与拟合', () => {
-    const left = [
-      cell(30, 30, 38),
-      cell(76, 30, 42),
-      cell(30, 76, 39),
-      cell(76, 76, 41),
-    ]
-    const right = [cell(220, 30, 40), cell(266, 30, 41), cell(220, 76, 39), cell(270, 76, 90)]
-
-    const out = layoutBoxes([...left, ...right])
-
-    expect(out).toHaveLength(10)
-    expect(widths(out).every((w) => w === 40)).toBe(true)
-    // 第四格被删掉后由第三列的轴心外推，中心落在 266 而不是离群框的 270
-    expect(out[8]).toEqual(box(246, 56, 286, 96, 1, 0))
-    expect(out[9]).toEqual(box(200, 10, 286, 96, 1, 2))
+    expectBox(out[3], [56, 56, 96, 96], 0)
+    expectBox(out[4], [10, 10, 96, 96], 2)
   })
 
-  it('尺寸离群的框在定船之前就被丢掉，不占格位也不带走整条船', () => {
+  it('一条边偏了 12px 的格子留在原位，只被拉回栅格', () => {
     const cells = squareShip(10, 10)
-    // 盖住右上格的大框分数更高；不先删，它会和四个格子并成一个簇，簇里五格凑不成船
-    const oversized = box(40, 6, 240, 206, 0.99)
-
-    const out = layoutBoxes([...cells, oversized])
-
-    expect(out).toHaveLength(5)
-    expect(widths(out)).toEqual([40, 40, 40, 40])
-    expect(out.slice(0, 4).map((b) => b.y0)).toEqual([10, 10, 56, 56])
-  })
-
-  it('分数低于阈值的真实 cls1 修正后仍然保留并可见', () => {
-    const cells = squareShip(10, 10)
-    const empty = { ...cells[1], score: 0.3, cls: 1 }
+    const empty = { ...cells[1], x1: cells[1].x1 + 12, cls: 1 }
 
     const out = layoutBoxes([cells[0], empty, cells[2], cells[3]])
 
-    expect(out.filter((b) => b.cls !== 2)).toHaveLength(4)
+    expect(cellsOf(out)).toHaveLength(4)
     expect(out[1].cls).toBe(1)
-    // 修正后的框由几何先验决定，没有检测分数，一律记 1，玩家页的置信度筛选不再藏它
     expect(out[1].score).toBe(1)
+    expect(widths(cellsOf(out))).toEqual([40, 40, 40, 40].map((v) => expect.closeTo(v, 6)))
+  })
+})
+
+describe('layoutBoxes 闭合', () => {
+  it('一船的一条边偏 10px 时误差摊回全队，总位移为零', () => {
+    const input = [
+      ...lineShip(0, 10),
+      ...lineShip(200, 10),
+      ...lineShip(400, 10),
+      ...lineShip(600, 10),
+    ]
+    const last = input[input.length - 1]
+    input[input.length - 1] = { ...last, x1: last.x1 + 10 }
+
+    const out = layoutBoxes(input)
+    const placed = cellsOf(out)
+
+    expect(placed).toHaveLength(16)
+    // 全队共用一个节距：一条坏边漏进参数的部分不到半像素，不会随船序累积
+    const pitch = placed[1].x0 - placed[0].x0
+    expect(Math.abs(pitch - 46)).toBeLessThan(0.5)
+    // 每个输入框中心的位移总和为零：闭合差按距离分摊，而不是整体平移
+    const shift = placed.reduce(
+      (sum, b, i) => sum + (b.x0 + b.x1) / 2 - (input[i].x0 + input[i].x1) / 2,
+      0,
+    )
+    expect(shift).toBeCloseTo(0, 6)
   })
 
-  it('尺寸只差几个像素的正确格子照旧保留，只按网格统一成中位尺寸', () => {
-    const cells = squareShip(10, 10)
-    const container = box(2, 2, 104, 104, 0.96, 2)
-    // 右上格宽了 12px：这是检测抖动，删掉就只能补一个 cls0 回来
-    const empty = { ...cells[1], x1: cells[1].x1 + 12, cls: 1 }
+  it('四艘一字船按同一节距摆放，首尾都贴着各自的检测位置', () => {
+    const input = [...lineShip(0, 10), ...lineShip(200, 10), ...lineShip(400, 10), ...lineShip(600, 10)]
 
-    const out = layoutBoxes([cells[0], empty, cells[2], cells[3], container])
+    const out = layoutBoxes(input)
+    const placed = cellsOf(out)
+    const starts = placed.map((b) => b.x0).filter((_, i) => i % 4 === 0)
 
-    expect(out.filter((b) => b.cls !== 2)).toHaveLength(4)
-    expect(out[1]).toMatchObject({ cls: 1, score: 1 })
-    expect(widths(out)).toEqual([40, 40, 40, 40])
+    expect(starts).toEqual([0, 200, 400, 600].map((v) => expect.closeTo(v, 6)))
+  })
+})
+
+describe('layoutBoxes 归属', () => {
+  it('同船并进 5 个框时只留外接矩形最小的 4 个', () => {
+    const cells = [...squareShip(10, 10), cell(110, 30, 40)]
+    const container = box(10, 10, 96, 96, 0.96, 2)
+
+    const out = layoutBoxes([...cells, container])
+
+    expect(cellsOf(out)).toHaveLength(4)
+    expect(containersOf(out)).toHaveLength(1)
+    expect(centerXs(cellsOf(out)).every((x) => x <= 96)).toBe(true)
   })
 
-  it('船容器外扩 10% 之外的散格被丢弃', () => {
-    const container = box(10, 10, 96, 96, 0.95, 2)
+  it('容器尺寸不影响输出，格子与容器都按栅格重算', () => {
     const cells = squareShip(10, 10)
-    const stray = box(110, 20, 150, 60)
+    // 容器的右边比格子窄 8px：容器的边不参与拟合
+    const container = box(10, 10, 88, 96, 0.96, 2)
 
-    const out = layoutBoxes([...cells, container, stray])
+    const out = layoutBoxes([...cells, container])
 
     expect(out).toHaveLength(5)
+    expectBox(out[4], [10, 10, 96, 96], 2)
+    expect(widths(cellsOf(out)).every((w) => w === 40)).toBe(true)
+  })
+
+  it('误检的容器框不影响结果：容器只由栅格生成', () => {
+    const cells = squareShip(10, 10)
+    const real = box(10, 10, 96, 96, 0.96, 2)
+    // 同一个位置上的第二个容器：按 cls2 定船时会各抢两格，得到两艘错船
+    const phantom = box(18, 18, 104, 104, 0.61, 2)
+
+    const out = layoutBoxes([...cells, real, phantom])
+
+    expect(cellsOf(out)).toHaveLength(4)
+    expect(containersOf(out)).toHaveLength(1)
+    expectBox(out[4], [10, 10, 96, 96], 2)
+  })
+
+  it('没有容器时两艘相邻的船各成一艘', () => {
+    const out = layoutBoxes([...squareShip(10, 10), ...squareShip(200, 10)])
+
+    expect(cellsOf(out)).toHaveLength(8)
+    expect(containersOf(out)).toHaveLength(2)
+    expect(centerXs(containersOf(out))).toEqual([53, 243].map((v) => expect.closeTo(v, 6)))
+  })
+
+  it('离船较远的散格不成船，直接丢弃', () => {
+    const container = box(10, 10, 96, 96, 0.95, 2)
+    const stray = box(110, 20, 150, 60)
+
+    const out = layoutBoxes([...squareShip(10, 10), container, stray])
+
+    expect(cellsOf(out)).toHaveLength(4)
     expect(out.some((b) => b.x0 >= 100)).toBe(false)
   })
 
-  it('两排舰队各自拟合，船宽离群的那艘整艘丢弃', () => {
-    const first = [...squareShip(10, 10), ...squareShip(200, 10, 40, 8)]
-    // 第三艘每格 56 宽，整船 118 宽，远大于同队另两艘
-    const wide = [
-      box(400, 10, 456, 50),
-      box(462, 10, 518, 50),
-      box(400, 56, 456, 96),
-      box(462, 56, 518, 96),
-    ]
-    const second = [...squareShip(10, 400, 30, 5), ...squareShip(250, 400, 30, 5)]
-
-    const out = layoutBoxes([...first, ...wide, ...second])
-
-    expect(out).toHaveLength(20)
-    expect(out.some((b) => b.x0 >= 250)).toBe(true)
-    expect(out.some((b) => b.x0 >= 400)).toBe(false)
-
-    const top = out.filter((b) => b.cls !== 2 && b.y0 < 100)
-    const bottom = out.filter((b) => b.cls !== 2 && b.y0 >= 400)
-    expect(top).toHaveLength(8)
-    expect(bottom).toHaveLength(8)
-    expect(new Set(top.map((b) => b.x1 - b.x0))).toEqual(new Set([40]))
-    expect(new Set(bottom.map((b) => b.x1 - b.x0))).toEqual(new Set([30]))
-    expect(new Set(bottom.map((b) => b.y1 - b.y0))).toEqual(new Set([30]))
-  })
-
-  it('同一排只差零点几像素的船不算离群', () => {
-    const jitter = [0.5, 0.2, -0.1, 0.3, 0, -0.4]
-    const input: Box[] = []
-    for (let i = 0; i < 6; i += 1) {
-      const x = i * 110
-      const y = 100 + jitter[i]
-      // 最后一艘的容器比同排窄 4px，宽度差在像素级抖动范围内
-      const container = box(x - 4, y - 4, x + (i === 5 ? 86 : 90), y + 90, 0.96, 2)
-      input.push(...squareShip(x, y), container)
-    }
-
-    const out = layoutBoxes(input)
-
-    expect(out.filter((b) => b.cls === 2)).toHaveLength(6)
-    expect(out.filter((b) => b.cls !== 2)).toHaveLength(24)
-  })
-
-  it('同排船宽差几个像素时整艘保留', () => {
-    const input: Box[] = []
-    // 四艘船同排，最后的容器比别的窄 8px：检测抖动，不该连船带格子一起丢掉
-    for (let i = 0; i < 4; i += 1) {
-      const x = i * 110
-      input.push(...squareShip(x, 0), box(x - 4, -4, x + (i === 3 ? 82 : 90), 90, 0.96, 2))
-    }
-
-    const out = layoutBoxes(input)
-
-    expect(out.filter((b) => b.cls === 2)).toHaveLength(4)
-    expect(out.filter((b) => b.cls !== 2)).toHaveLength(16)
-  })
-
-  it('船间距离群时丢右侧那艘', () => {
-    const ships = [
+  it('两排舰队各自拟合，尺寸按各自的栅格统一', () => {
+    const input = [
       ...squareShip(10, 10),
-      ...squareShip(200, 10),
-      ...squareShip(390, 10),
-      ...squareShip(900, 10),
+      ...squareShip(200, 10, 40, 8),
+      ...squareShip(400, 10, 56, 6),
+      ...squareShip(10, 400, 30, 5),
+      ...squareShip(250, 400, 30, 5),
     ]
 
-    const out = layoutBoxes(ships)
+    const out = layoutBoxes(input)
 
-    expect(out).toHaveLength(15)
-    expect(out.some((b) => b.x0 > 700)).toBe(false)
+    expect(containersOf(out)).toHaveLength(5)
+    const top = cellsOf(out).filter((b) => (b.y0 + b.y1) / 2 < 200)
+    const bottom = cellsOf(out).filter((b) => (b.y0 + b.y1) / 2 >= 200)
+    expect(top).toHaveLength(12)
+    expect(bottom).toHaveLength(8)
+    // 上排三艘共用一套栅格：宽的那艘也被收到 40
+    expect(new Set(widths(top).map((w) => Math.round(w)))).toEqual(new Set([40]))
+    expect(new Set(widths(bottom).map((w) => Math.round(w)))).toEqual(new Set([30]))
   })
 })
 
