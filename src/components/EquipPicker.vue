@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { Search, X } from 'lucide-vue-next'
+import EquipFacts from '@/components/EquipFacts.vue'
 import EquipIcon from '@/components/EquipIcon.vue'
 import { useModelStore } from '@/stores/model'
 
@@ -64,6 +65,17 @@ const rows = computed(() => {
     (e) => (!rarity.value || e.rarity === rarity.value) && (!q || e.name.includes(q)),
   )
 })
+
+const statOrder = computed(() => model.equipMeta?.statOrder ?? [])
+const types = computed(() => model.equipMeta?.types ?? {})
+const tiers = computed(() => model.equipMeta?.tiers ?? {})
+/** 图鉴来自公开 wiki 与 NGA 指南，按许可要求把署名放在图鉴底部。 */
+const attribution = computed(() => {
+  const meta = model.equipMeta
+  if (!meta) return ''
+  const names = meta.sources.map((s) => (s.edition ? `${s.name}（${s.edition}）` : s.name)).join('、')
+  return `数据来自 ${names}。${meta.licenseNote}`
+})
 </script>
 
 <template>
@@ -105,22 +117,26 @@ const rows = computed(() => {
         <div ref="listEl" class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           <p class="pb-2 text-[12px] text-fg-3">{{ rows.length }} 件</p>
           <p v-if="!rows.length" class="py-10 text-center text-[12px] text-fg-3">没有匹配的装备，换个关键词或星级。</p>
-          <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2">
+          <div v-else class="flex flex-col gap-1">
             <button
               v-for="e in rows"
               :key="e.index"
-              class="flex flex-col items-center gap-1 rounded-xl border p-2 transition-colors"
+              class="flex w-full items-start gap-3 rounded-xl border px-2.5 py-2.5 text-left transition-colors"
               :class="e.index === current ? 'border-accent bg-accent/6' : 'border-transparent hover:border-line hover:bg-panel-2'"
               :data-current="e.index === current"
               :aria-current="e.index === current ? 'true' : undefined"
-              :title="e.name"
               @click="emit('pick', e.index)"
             >
-              <EquipIcon :index="e.index" :name="e.name" :size="56" />
-              <span class="line-clamp-2 w-full text-center text-[11px] leading-tight text-fg-2">{{ e.name }}</span>
+              <EquipIcon :index="e.index" :name="e.name" :size="64" />
+              <div class="min-w-0 flex-1">
+                <EquipFacts :record="e" :name="e.name" :order="statOrder" :types="types" :tiers="tiers" />
+              </div>
             </button>
           </div>
         </div>
+        <p v-if="attribution" class="shrink-0 border-t border-line px-4 py-2 text-[11px] leading-4 text-fg-3">
+          {{ attribution }}
+        </p>
       </div>
     </div>
   </Teleport>

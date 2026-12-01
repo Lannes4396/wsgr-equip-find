@@ -177,10 +177,20 @@ describe('resizeRgbChw', () => {
 })
 
 describe('parseLibrary', () => {
-  const equip = JSON.stringify([
-    { index: 5, name: 'A', rarity: 1, type: 1 },
-    { index: 9, name: 'B', rarity: 2, type: 2 },
-  ])
+  const meta = {
+    sources: [{ name: '舰R百科', url: 'https://www.zjsnrwiki.com/', fields: '数值' }],
+    licenseNote: 'CC BY-NC-SA',
+    statOrder: ['火力', '命中'],
+    types: { '1': '大型主炮' },
+    devNote: '',
+  }
+  const equip = JSON.stringify({
+    meta,
+    items: [
+      { index: 5, name: 'A', rarity: 1, type: 1 },
+      { index: 9, name: 'B', rarity: 2, type: 2 },
+    ],
+  })
 
   /** 表头里 indices 把每行绑到图鉴 id 上；这里拼一份最小的 bin。 */
   function binFile(
@@ -269,6 +279,33 @@ describe('parseLibrary', () => {
 
   it('indices 里出现别的负数时拒绝', () => {
     expect(() => parseLibrary(equip, binFile(2, 3, undefined, { indices: [5, -3] }))).toThrow(/未知的非装备类/)
+  })
+
+  it('meta 跟着图鉴一起读出来', () => {
+    const lib = parseLibrary(equip, bin)
+    expect(lib.meta.licenseNote).toBe('CC BY-NC-SA')
+    expect(lib.meta.statOrder).toEqual(['火力', '命中'])
+  })
+
+  it('图鉴不是 { meta, items } 时拒绝', () => {
+    expect(() => parseLibrary('[]', bin)).toThrow(/没有装备清单/)
+  })
+
+  it('清单为空时拒绝', () => {
+    expect(() => parseLibrary(JSON.stringify({ meta, items: [] }), bin)).toThrow(/为空/)
+  })
+
+  it('缺 meta 时拒绝', () => {
+    const items = [{ index: 5, name: 'A', rarity: 1, type: 1 }]
+    expect(() => parseLibrary(JSON.stringify({ items }), binFile(1, 3, undefined, { indices: [5] }))).toThrow(/没有 meta/)
+  })
+
+  it('图鉴 id 重复时拒绝', () => {
+    const items = [
+      { index: 5, name: 'A', rarity: 1, type: 1 },
+      { index: 5, name: 'B', rarity: 1, type: 1 },
+    ]
+    expect(() => parseLibrary(JSON.stringify({ meta, items }), binFile(1, 3, undefined, { indices: [5] }))).toThrow(/id 重复/)
   })
 })
 

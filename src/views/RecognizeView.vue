@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
 
     <!-- 宽屏：列表 / 画布 / 操作区 -->
     <div v-else-if="wide" class="flex min-h-0 flex-1">
-      <aside class="flex w-[clamp(420px,32vw,520px)] shrink-0 flex-col border-r border-line bg-panel">
+      <aside class="flex w-[clamp(480px,38vw,640px)] shrink-0 flex-col border-r border-line bg-panel">
         <p v-if="session.error" class="border-b border-danger/30 bg-danger/8 px-3 py-2 text-[12.5px] text-danger">
           {{ session.error }}
         </p>

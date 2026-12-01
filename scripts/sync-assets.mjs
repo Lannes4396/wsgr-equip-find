@@ -75,7 +75,12 @@ function readBinHeader(buf) {
 }
 
 const bin = readBinHeader(libraryBin)
-const records = JSON.parse(equipJson.toString('utf8'))
+const equipDoc = JSON.parse(equipJson.toString('utf8'))
+const records = Array.isArray(equipDoc?.items) ? equipDoc.items : null
+if (!records) fail('equip.json 里没有装备清单')
+if (!equipDoc.meta || !Array.isArray(equipDoc.meta.sources) || !Array.isArray(equipDoc.meta.statOrder)) {
+  fail('equip.json 里没有 meta')
+}
 const embedDim = Number(classifyMeta.metadata.embed_dim)
 const ITEM_BYTES = { float16: 2, float32: 4 }
 
@@ -132,7 +137,9 @@ sources.push(['equip', resolve(ROOT, cfg.equip)])
 sources.push(['ort', resolve(ROOT, cfg.ortWasm)])
 
 for (const [name, srcPath] of sources) {
-  const buf = await readFile(srcPath)
+  const raw = await readFile(srcPath)
+  // 图鉴源文件按缩进写，便于直接看和 diff；下发的副本压成一行，775 条的缩进要多出 70KB。
+  const buf = name === 'equip' ? Buffer.from(JSON.stringify(JSON.parse(raw.toString('utf8')))) : raw
   const sha = sha256(buf)
   const file = `${name}.${sha.slice(0, 8)}${extname(srcPath)}`
   await writeFile(join(outDir, file), buf)

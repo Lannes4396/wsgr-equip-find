@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { REQUIRED_ASSETS } from '@/core/manifest'
-import { type EquipRecord, type Library, parseLibrary } from '@/core/library'
+import { type EquipMeta, type EquipRecord, type Library, parseEquipFile, parseLibrary } from '@/core/library'
 import type { AssetName, Manifest } from '@/core/types'
 import { similarSlots } from '@/core/match'
 import { ensureAsset, fetchManifest, pruneCache } from '@/platform/assets'
@@ -24,6 +24,7 @@ export const useModelStore = defineStore('model', () => {
   const manifest = ref<Manifest | null>(null)
   const buffers = shallowRef<Partial<Record<AssetName, ArrayBuffer>>>({})
   const equip = ref<EquipRecord[]>([])
+  const equipMeta = ref<EquipMeta | null>(null)
 
   const busy = computed(() => state.value === 'loading')
   const byIndex = computed(() => new Map(equip.value.map((e) => [e.index, e])))
@@ -100,7 +101,11 @@ export const useModelStore = defineStore('model', () => {
       stage.value = '正在启动'
       progress.value = 1
       const eq = buffers.value.equip
-      if (eq) equip.value = JSON.parse(new TextDecoder().decode(eq)) as EquipRecord[]
+      if (eq) {
+        const file = parseEquipFile(new TextDecoder().decode(eq))
+        equip.value = file.items
+        equipMeta.value = file.meta
+      }
       state.value = 'ready'
       void pruneCache(m).catch(() => undefined)
     } catch (e) {
@@ -125,6 +130,7 @@ export const useModelStore = defineStore('model', () => {
     manifest,
     buffers,
     equip,
+    equipMeta,
     byIndex,
     similarTo,
     clsLabel,

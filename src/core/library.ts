@@ -1,8 +1,75 @@
+/** 数据来源与许可：网页上要显示署名，所以跟着图鉴一起下发。 */
+export interface EquipSource {
+  name: string
+  url: string
+  fields: string
+  license?: string
+  edition?: string
+  note?: string
+  fetchedAt?: string
+}
+
+export interface EquipMeta {
+  sources: EquipSource[]
+  licenseNote: string
+  /** 属性的排列顺序，按游戏内图鉴的排法。 */
+  statOrder: string[]
+  /** 装备类别编号到中文名。 */
+  types: Record<string, string>
+  devNote: string
+  /** 战利品档位的判断标准，键是 T1、T2、T3、T2 有条件。 */
+  tiers?: Record<string, string>
+}
+
+/** 战利品商店的兑换信息，来自 NGA 的兑换指南而不是商店本身。 */
+export interface EquipShop {
+  tier: string
+  part?: number
+  conditional?: boolean
+  price?: number
+  limit?: number
+  /** 「限拥有」算总数，「限兑换」只算兑换次数，两者不能都写成 ×N。 */
+  kind?: '拥有' | '兑换'
+  comment?: string
+}
+
+/** 特别船坞是自带、开发、战利品之外的第四种来源，文案里带着项目名（也就是那条船）。 */
+export interface EquipDock {
+  name: string
+  /** wiki 原文，用来说明是开发、获取还是完成。 */
+  text: string
+}
+
 export interface EquipRecord {
   index: number
   name: string
   rarity: number
   type: number
+  typeName?: string
+  /** 键是中文属性名，射程的值是「短」「中」「长」这类字符串。 */
+  stats?: Record<string, number | string>
+  effects?: string[]
+  tags?: string[]
+  /** 对空补正百分比。 */
+  aac?: number
+  aaRate?: number
+  /** 每次出击消耗的铝。 */
+  baux?: number
+  devTime?: string
+  /** 开发阈值：油、弹、钢、铝。 */
+  devFormula?: number[]
+  ownShips?: string[]
+  dock?: EquipDock[]
+  shop?: EquipShop
+  /** 自带、开发、战利品以外的途径，原样保留 wiki 的写法。 */
+  events?: string[]
+  note?: string
+  intro?: string
+}
+
+export interface EquipFile {
+  meta: EquipMeta
+  items: EquipRecord[]
 }
 
 /** embedded.bin 的表头：4 字节 magic + 4 字节表头长度 + JSON 表头 + 定长浮点数据。 */
@@ -30,6 +97,7 @@ export interface Bank {
 export interface Library extends Bank {
   /** 与矩阵行对齐：第 n 条是第 n 行那件装备。 */
   records: EquipRecord[]
+  meta: EquipMeta
 }
 
 const BIN_MAGIC = 0x31425145
@@ -113,16 +181,35 @@ export function parseBank(bin: ArrayBuffer): Bank {
   return { header, rows, dim, indices, bank }
 }
 
-/** 表头里的 indices 把每一行绑到图鉴 id 上，这里按行顺序把它们换成图鉴记录。 */
-export function parseLibrary(equipJson: string, bin: ArrayBuffer): Library {
-  const equip = JSON.parse(equipJson) as EquipRecord[]
-  if (!Array.isArray(equip) || equip.length === 0) throw new Error('equip.json 为空')
-
-  const byIndex = new Map<number, EquipRecord>()
-  for (const record of equip) {
+/** equip.json 是 `{ meta, items }`，图鉴和元信息各有各的用途，一起校验。 */
+export function parseEquipFile(text: string): EquipFile {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    throw new Error('equip.json 不是合法 JSON')
+  }
+  const file = raw as Partial<EquipFile> | null
+  if (!file || !Array.isArray(file.items)) throw new Error('equip.json 里没有装备清单')
+  if (file.items.length === 0) throw new Error('equip.json 为空')
+  const meta = file.meta
+  if (!meta || !Array.isArray(meta.sources) || !Array.isArray(meta.statOrder)) {
+    throw new Error('equip.json 里没有 meta')
+  }
+  for (const record of file.items) {
     if (!Number.isInteger(record.index) || record.index <= 0) {
       throw new Error(`equip.json 的 id 非法：${record.index}`)
     }
+  }
+  return { meta, items: file.items }
+}
+
+/** 表头里的 indices 把每一行绑到图鉴 id 上，这里按行顺序把它们换成图鉴记录。 */
+export function parseLibrary(equipJson: string, bin: ArrayBuffer): Library {
+  const file = parseEquipFile(equipJson)
+
+  const byIndex = new Map<number, EquipRecord>()
+  for (const record of file.items) {
     if (byIndex.has(record.index)) throw new Error(`equip.json 的 id 重复：${record.index}`)
     byIndex.set(record.index, record)
   }
@@ -134,5 +221,5 @@ export function parseLibrary(equipJson: string, bin: ArrayBuffer): Library {
     if (!record) throw new Error(`embedded.bin 里的 id ${index} 不在 equip.json 里`)
     return record
   })
-  return { ...parsed, records }
+  return { ...parsed, records, meta: file.meta }
 }
