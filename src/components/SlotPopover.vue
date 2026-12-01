@@ -53,7 +53,8 @@ onBeforeUnmount(() => observer?.disconnect())
     @pointerenter="emit('enter')"
     @pointerleave="emit('leave')"
   >
-    <div class="overflow-hidden rounded-xl border border-line bg-panel shadow-lg">
+    <!-- 不能 overflow-hidden：换装备面板要能弹出浮层之外 -->
+    <div class="rounded-xl border border-line bg-panel shadow-lg">
       <SlotRow
         :slot="slot"
         :bitmap="bitmap"

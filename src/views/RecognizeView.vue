@@ -27,6 +27,8 @@ const single = ref(matchMedia('(max-width: 767px)').matches)
 const input = ref<HTMLInputElement | null>(null)
 const host = ref<HTMLElement | null>(null)
 const openFor = ref<string | null>(null)
+/** 面板从哪儿打开：列表行、画布浮层、移动端详情各有一份 SlotRow，只让点开的那份显示面板。 */
+const openFrom = ref<'list' | 'pop' | 'sheet'>('list')
 const hoverId = ref<string | null>(null)
 const cellSheet = ref<string | null>(null)
 const allSheet = ref(false)
@@ -147,6 +149,19 @@ function hoverSlot(id: string | null): void {
   hoverId.value = id
 }
 
+/** 换了识别结果就把浮层和换装备面板收掉，不然它们还挂在上一个结果上。 */
+watch(
+  () => session.activeId,
+  () => {
+    popId.value = null
+    popRect.value = null
+    hoverId.value = null
+    openFor.value = null
+    pickerFor.value = null
+    cellSheet.value = null
+  },
+)
+
 const popSlot = computed(() => (popId.value ? (session.slots.find((s) => s.id === popId.value) ?? null) : null))
 const popStyle = computed(() => {
   const r = popRect.value
@@ -205,7 +220,8 @@ function onStageHover(e: { id: string | null; ship: string | null; rect: PopRect
   if (!popIn.value) closePopSoon()
 }
 
-function toggle(id: string): void {
+function toggle(id: string, from: 'list' | 'pop' | 'sheet' = 'list'): void {
+  openFrom.value = from
   openFor.value = openFor.value === id ? null : id
   session.selectSlot(id)
 }
@@ -268,11 +284,16 @@ function setStageBox(el: Element | ComponentPublicInstance | null): void {
     stageSize.value = { w: 0, h: 0 }
     return
   }
+  /** 值没变就不写响应式状态：ResizeObserver 与渲染互相触发会走进死循环。 */
   const sync = (): void => {
-    stageSize.value = { w: node.clientWidth, h: node.clientHeight }
+    const w = node.clientWidth
+    const h = node.clientHeight
+    if (w !== stageSize.value.w || h !== stageSize.value.h) stageSize.value = { w, h }
     const box = node.getBoundingClientRect()
     const root = host.value?.getBoundingClientRect()
-    stageOrigin.value = { x: root ? box.left - root.left : 0, y: root ? box.top - root.top : 0 }
+    const x = Math.round(root ? box.left - root.left : 0)
+    const y = Math.round(root ? box.top - root.top : 0)
+    if (x !== stageOrigin.value.x || y !== stageOrigin.value.y) stageOrigin.value = { x, y }
   }
   sync()
   stageObserver = new ResizeObserver(sync)
@@ -329,7 +350,7 @@ onBeforeUnmount(() => {
           :shown-ids="session.shownIds"
           :selected-id="session.selectedId"
           :selected-ship="session.selectedShip"
-          :open-for="openFor"
+          :open-for="openFrom === 'list' ? openFor : null"
           :hover-id="hoverId"
           @select="session.selectSlot($event)"
           @select-ship="selectShipRow"
@@ -406,7 +427,7 @@ onBeforeUnmount(() => {
           :shown-ids="session.shownIds"
           :selected-id="session.selectedId"
           :selected-ship="session.selectedShip"
-          :open-for="openFor"
+          :open-for="openFrom === 'list' ? openFor : null"
           :hover-id="hoverId"
           @select="session.selectSlot($event)"
           @select-ship="selectShipRow"
@@ -488,10 +509,10 @@ onBeforeUnmount(() => {
         :slot="sheetSlot"
         :bitmap="bitmap"
         :selected="sheetSlot.id === session.selectedId"
-        :open="openFor === sheetSlot.id"
+        :open="openFrom === 'sheet' && openFor === sheetSlot.id"
         @select="onCellTap(sheetSlot.id)"
         @remove="removeSlot(sheetSlot.id)"
-        @toggle="toggle(sheetSlot.id)"
+        @toggle="toggle(sheetSlot.id, 'sheet')"
         @pick="pickEquip($event)"
         @browse="browse(sheetSlot.id)"
         @close="openFor = null"
@@ -515,7 +536,7 @@ onBeforeUnmount(() => {
           :shown-ids="session.shownIds"
           :selected-id="session.selectedId"
           :selected-ship="session.selectedShip"
-          :open-for="openFor"
+          :open-for="openFrom === 'list' ? openFor : null"
           :hover-id="hoverId"
           @select="onCellTap($event)"
           @select-ship="selectShipRow"
@@ -542,11 +563,11 @@ onBeforeUnmount(() => {
       :slot="popSlot"
       :bitmap="bitmap"
       :selected="popSlot.id === session.selectedId"
-      :open="openFor === popSlot.id"
+      :open="openFrom === 'pop' && openFor === popSlot.id"
       :place="popStyle"
       @select="session.selectSlot(popSlot.id)"
       @remove="removeSlot(popSlot.id)"
-      @toggle="toggle(popSlot.id)"
+      @toggle="toggle(popSlot.id, 'pop')"
       @pick="pickFrom(popSlot.id, $event)"
       @browse="browse(popSlot.id)"
       @close="openFor = null"

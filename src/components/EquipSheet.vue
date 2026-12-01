@@ -30,9 +30,19 @@ const emit = defineEmits<{
 }>()
 
 const thumb = ref<HTMLButtonElement | null>(null)
+/** 抽屉在屏幕上偏下，面板往上弹更稳；只在打开那一刻量一次。 */
+const side = ref<'top' | 'bottom'>('bottom')
+
+function openDrop(): void {
+  const rect = thumb.value?.getBoundingClientRect()
+  side.value = rect && window.innerHeight - rect.bottom < 340 ? 'top' : 'bottom'
+  emit('toggle')
+}
 const model = useModelStore()
 
 const cell = computed(() => props.slot.cell)
+/** 固定引用：传字面量空数组会让面板的候选监听每帧都认为换了内容。 */
+const candidates = computed(() => cell.value?.cands ?? [])
 const label = computed(() => (cell.value ? slotLabel(cell.value.index, cell.value.name) : '未分类'))
 const percent = computed(() => (cell.value ? Math.round(cell.value.score * 100) : null))
 const record = computed(() =>
@@ -62,13 +72,14 @@ const sections = computed(() =>
           截图
         </span>
       </button>
+      <div class="relative shrink-0">
       <button
         ref="thumb"
         type="button"
         class="group relative flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-panel-2"
         aria-label="换成别的装备"
         :aria-expanded="open"
-        @click="emit('toggle')"
+        @click="openDrop"
       >
         <EquipIcon v-if="cell" :index="cell.index" :name="label" :size="74" :radius="12" />
         <span v-else class="px-1 text-center text-[12px] leading-tight text-fg-3">未分类</span>
@@ -83,6 +94,16 @@ const sections = computed(() =>
           <Pencil class="size-2.5" />
         </span>
       </button>
+      <EquipDrop
+        v-if="open"
+        :side="side"
+        :candidates="candidates"
+        :current="cell?.index ?? null"
+        @pick="emit('pick', $event)"
+        @browse="emit('browse')"
+        @close="emit('close')"
+      />
+      </div>
       <div class="min-w-0 flex-1">
         <p class="text-[16px] leading-6 font-medium text-fg">{{ label }}</p>
         <p v-if="kind" class="mt-0.5 text-[12px] leading-4 text-fg-3">{{ kind }}</p>
@@ -116,14 +137,5 @@ const sections = computed(() =>
       <p v-if="record && !sections.length" class="text-[13px] text-fg-3">图鉴里没有这件装备的属性资料。</p>
     </div>
 
-    <EquipDrop
-      v-if="open"
-      :anchor="thumb"
-      :candidates="cell?.cands ?? []"
-      :current="cell?.index ?? null"
-      @pick="emit('pick', $event)"
-      @browse="emit('browse')"
-      @close="emit('close')"
-    />
   </div>
 </template>

@@ -5,8 +5,10 @@ import type { Candidate } from '@/core/types'
 import EquipIcon from './EquipIcon.vue'
 
 const props = defineProps<{
-  /** 挂靠的分类图元素；位置按它算。 */
-  anchor: HTMLElement | null
+  /** 往上还是往下弹，由调用方按触发按钮离视口底部的距离定；面板自己不做定位计算。 */
+  side?: 'top' | 'bottom'
+  /** 视口坐标。给了就按它 fixed 定位（标注页的格子不在定位容器里），否则贴着父元素排。 */
+  at?: { left: number; top: number; up?: boolean } | null
   candidates: Candidate[]
   current?: number | null
 }>()
@@ -20,22 +22,8 @@ const emit = defineEmits<{
 const panel = ref<HTMLElement | null>(null)
 const listEl = ref<HTMLElement | null>(null)
 const active = ref(0)
-const place = ref({ left: 0, top: 0 })
 
 const items = computed(() => props.candidates.length + 1)
-const WIDTH = 320
-
-function measure(): void {
-  const el = props.anchor
-  const panelEl = panel.value
-  if (!el) return
-  const r = el.getBoundingClientRect()
-  const height = panelEl?.offsetHeight ?? 44 * items.value + 8
-  const left = Math.min(Math.max(8, r.left), window.innerWidth - WIDTH - 8)
-  const below = r.bottom + 6
-  const up = below + height > window.innerHeight - 8 && r.top - height - 6 >= 8
-  place.value = { left, top: up ? r.top - height - 6 : below }
-}
 
 function move(step: number): void {
   active.value = (active.value + step + items.value) % items.value
@@ -64,11 +52,12 @@ function onKey(ev: KeyboardEvent): void {
   }
 }
 
+/** 点心外面就收起。触发按钮是面板的兄弟节点，一并算在里面。 */
 function onOutside(ev: PointerEvent): void {
   const target = ev.target as Node | null
   if (!target) return
   if (panel.value?.contains(target)) return
-  if (props.anchor?.contains(target)) return
+  if (panel.value?.parentElement?.contains(target)) return
   emit('close')
 }
 
@@ -78,20 +67,13 @@ onMounted(async () => {
     props.candidates.findIndex((c) => c.index === props.current),
   )
   window.addEventListener('pointerdown', onOutside, true)
-  window.addEventListener('resize', measure)
-  window.addEventListener('scroll', measure, true)
   await nextTick()
-  measure()
   panel.value?.focus()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', onOutside, true)
-  window.removeEventListener('resize', measure)
-  window.removeEventListener('scroll', measure, true)
 })
-
-watch(() => props.candidates, () => void nextTick(measure), { deep: true })
 
 /** 键盘一路按下去时，当前项自己滚进视野，不靠鼠标。 */
 watch(active, (i) => {
@@ -100,46 +82,49 @@ watch(active, (i) => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      ref="panel"
-      class="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-raise outline-none"
-      :style="{ left: place.left + 'px', top: place.top + 'px', width: WIDTH + 'px' }"
-      role="listbox"
-      tabindex="-1"
-      aria-label="换成这件装备"
-      @keydown="onKey"
-    >
-      <div ref="listEl" class="max-h-[min(60vh,432px)] overflow-y-auto overscroll-contain">
-        <button
-          v-for="(c, i) in candidates"
-          :key="c.index"
-          type="button"
-          role="option"
-          :aria-selected="c.index === current"
-          class="flex h-11 w-full items-center gap-2.5 px-2.5 text-left transition-colors"
-          :class="i === active ? 'bg-panel-2' : 'hover:bg-panel-2'"
-          @pointerenter="active = i"
-          @click="choose(i)"
-        >
-          <EquipIcon :index="c.index" :name="c.name" :size="28" :radius="6" />
-          <span class="min-w-0 flex-1 truncate text-[13px]">{{ c.name }}</span>
-          <Check v-if="c.index === current" class="size-3.5 shrink-0 text-accent" />
-          <span class="shrink-0 font-mono text-[12px] tabular-nums text-fg-3">{{ (c.score * 100).toFixed(0) }}</span>
-        </button>
-      </div>
+  <div
+    ref="panel"
+    class="z-40 flex w-[320px] flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-raise outline-none"
+    :class="at ? 'fixed' : ['absolute left-0', side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5']"
+    :style="
+      at
+        ? { left: `${at.left}px`, top: `${at.top}px`, transform: at.up ? 'translateY(-100%)' : undefined }
+        : undefined
+    "
+    role="listbox"
+    tabindex="-1"
+    aria-label="换成这件装备"
+    @keydown="onKey"
+  >
+    <div ref="listEl" class="max-h-[min(60vh,432px)] overflow-y-auto overscroll-contain">
       <button
+        v-for="(c, i) in candidates"
+        :key="c.index"
         type="button"
         role="option"
-        :aria-selected="false"
-        class="flex h-11 w-full shrink-0 items-center gap-2.5 border-t border-line px-2.5 text-left text-[13px] text-fg-2 transition-colors"
-        :class="active === candidates.length ? 'bg-panel-2' : 'hover:bg-panel-2'"
-        @pointerenter="active = candidates.length"
-        @click="choose(candidates.length)"
+        :aria-selected="c.index === current"
+        class="flex h-11 w-full items-center gap-2.5 px-2.5 text-left transition-colors"
+        :class="i === active ? 'bg-panel-2' : 'hover:bg-panel-2'"
+        @pointerenter="active = i"
+        @click="choose(i)"
       >
-        <BookOpen class="size-4 shrink-0" />
-        <span class="flex-1">在图鉴里选</span>
+        <EquipIcon :index="c.index" :name="c.name" :size="28" :radius="6" />
+        <span class="min-w-0 flex-1 truncate text-[13px]">{{ c.name }}</span>
+        <Check v-if="c.index === current" class="size-3.5 shrink-0 text-accent" />
+        <span class="shrink-0 font-mono text-[12px] tabular-nums text-fg-3">{{ (c.score * 100).toFixed(0) }}</span>
       </button>
     </div>
-  </Teleport>
+    <button
+      type="button"
+      role="option"
+      :aria-selected="false"
+      class="flex h-11 w-full shrink-0 items-center gap-2.5 border-t border-line px-2.5 text-left text-[13px] text-fg-2 transition-colors"
+      :class="active === candidates.length ? 'bg-panel-2' : 'hover:bg-panel-2'"
+      @pointerenter="active = candidates.length"
+      @click="choose(candidates.length)"
+    >
+      <BookOpen class="size-4 shrink-0" />
+      <span class="flex-1">在图鉴里选</span>
+    </button>
+  </div>
 </template>
