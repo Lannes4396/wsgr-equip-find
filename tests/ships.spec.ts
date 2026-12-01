@@ -46,14 +46,15 @@ describe('shipClusters', () => {
     expect(labels([...bottom, ...top])).toEqual(['1-1:6', '2-1:6'])
   })
 
-  it('容器并进中心点最近的船', () => {
+  it('容器不参与合并，也不并进任何船', () => {
     const left = grid({ x: 10, y: 10, cols: 2, rows: 3 })
     const right = grid({ x: 400, y: 10, cols: 2, rows: 3 })
     const cont: Box = { x0: 400, y0: 10, x1: 486, y1: 150, score: 0.97, cls: 2 }
     const boxes = [...left, ...right, cont]
     const clusters = shipClusters(boxes)
     expect(clusters).toHaveLength(2)
-    expect(clusters[1].boxes).toContain(boxes.length - 1)
+    expect(clusters.every((c) => c.boxes.length === 6)).toBe(true)
+    expect(clusters.every((c) => !c.boxes.includes(boxes.length - 1))).toBe(true)
   })
 
   it('空输入返回空', () => {
@@ -87,33 +88,44 @@ describe('orderBoxes 按舰队与舰船排', () => {
 const slotsOf = (boxes: Box[]): Slot[] => boxes.map((box, i) => ({ id: `s${i}`, box, cell: null }))
 
 describe('groupShips 分船与编号', () => {
-  it('有容器时一艘船就是一个容器，船内按行优先 1–4', () => {
+  it('容器框不参与分船，船由格子并簇得到', () => {
     const first = grid({ x: 0, y: 0, cols: 2, rows: 2 })
     const second = grid({ x: 200, y: 0, cols: 2, rows: 2 })
     const conts: Box[] = [
       { x0: 0, y0: 0, x1: 86, y1: 86, score: 0.9, cls: 2 },
       { x0: 200, y0: 0, x1: 286, y1: 86, score: 0.9, cls: 2 },
     ]
-    const slots = slotsOf([...second, ...first, ...conts])
-    const grouped = groupShips(slots, new Set())
+    const grouped = groupShips(slotsOf([...second, ...first, ...conts]), new Set())
 
     expect(grouped.fleets).toHaveLength(1)
     expect(grouped.fleets[0].ships.map((s) => s.cells.length)).toEqual([4, 4])
     const numbers = grouped.fleets[0].ships[0].cells.map((c) => grouped.numbers.get(c.id)?.index)
     expect(numbers).toEqual([1, 2, 3, 4])
-    const secondNumbers = grouped.fleets[0].ships[1].cells.map((c) => grouped.numbers.get(c.id)?.index)
-    expect(secondNumbers).toEqual([1, 2, 3, 4])
   })
 
-  it('容器边的格子归属最近的容器，同行六船算一个舰队', () => {
-    const ships = [0, 1, 2].flatMap((i) => grid({ x: i * 200, y: 0, cols: 2, rows: 2 }))
+  it('容器误检不会把一艘船劈成两艘', () => {
+    const cells = grid({ x: 0, y: 0, cols: 2, rows: 2 })
+    const conts: Box[] = [
+      { x0: 0, y0: 0, x1: 44, y1: 86, score: 0.9, cls: 2 },
+      { x0: 42, y0: 0, x1: 86, y1: 86, score: 0.9, cls: 2 },
+    ]
+    const grouped = groupShips(slotsOf([...cells, ...conts]), new Set())
+
+    expect(grouped.fleets).toHaveLength(1)
+    expect(grouped.fleets[0].ships).toHaveLength(1)
+    expect(grouped.fleets[0].ships[0].cells).toHaveLength(4)
+  })
+
+  it('容器框不进任何一组，同排三船算一个舰队', () => {
+    const cells = [0, 1, 2].flatMap((i) => grid({ x: i * 200, y: 0, cols: 2, rows: 2 }))
     const conts: Box[] = [0, 1, 2].map((i) => ({ x0: i * 200, y0: 0, x1: i * 200 + 86, y1: 86, score: 0.9, cls: 2 }))
-    const grouped = groupShips(slotsOf([...ships, ...conts]), new Set())
+    const grouped = groupShips(slotsOf([...cells, ...conts]), new Set())
+
     expect(grouped.fleets).toHaveLength(1)
     expect(grouped.fleets[0].ships).toHaveLength(3)
     expect(grouped.fleets[0].ships.every((s) => s.cells.length === 4)).toBe(true)
+    expect(grouped.fleets.flatMap((f) => f.ships.flatMap((s) => s.cells))).toHaveLength(12)
   })
-
   it('自定义装备不进任何船，也不编号', () => {
     const cells = grid({ x: 0, y: 0, cols: 2, rows: 2 })
     const drawn: Box = { x0: 400, y0: 300, x1: 460, y1: 360, score: 1, cls: 0 }

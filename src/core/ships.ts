@@ -29,7 +29,7 @@ export interface ShipCluster {
  *
  * 同一艘船的装备格挨在一起：两框中心相距不足 1.5 倍平均边长就并成一艘船。船按从上到下、
  * 再从左到右排；游戏里一个舰队的船排在同一行，换行即进入下一个舰队，所以相邻两船的
- * 纵向间距超过半个船高就另起一个舰队。容器（cls 2）跨多艘船，不参与合并，跟中心点最近的船走。
+ * 纵向间距超过半个船高就另起一个舰队。容器（cls 2）只用于导出数据集，不参与分船。
  */
 export function shipClusters(boxes: Box[]): ShipCluster[] {
   const n = boxes.length
@@ -105,20 +105,6 @@ export function shipClusters(boxes: Box[]): ShipCluster[] {
     boxes: ship,
   }))
 
-  for (let i = 0; i < n; i += 1) {
-    if (boxes[i].cls !== CONTAINER) continue
-    let best = 0
-    let bestD = Number.POSITIVE_INFINITY
-    ships.forEach((ship, s) => {
-      const d = Math.min(...ship.map((k) => Math.hypot(cx(boxes[i]) - cx(boxes[k]), cy(boxes[i]) - cy(boxes[k]))))
-      if (d < bestD) {
-        bestD = d
-        best = s
-      }
-    })
-    clusters[best].boxes.push(i)
-  }
-
   return clusters
 }
 
@@ -178,66 +164,26 @@ export interface Grouped {
   numbers: Map<FrameId, Numbered>
 }
 
-/** 船的格子与边界；容器船用容器自身的矩形当边界，含格子之间的缝。 */
 interface RawShip {
   cells: Slot[]
-  rect: Box | null
-}
-
-/** 中心落在容器矩形（外扩 10%）内就算这艘船的格；判据只用于归属，不写进结果。 */
-function insideContainer(cell: Slot, rect: Box): boolean {
-  const mx = (rect.x1 - rect.x0) * 0.1
-  const my = (rect.y1 - rect.y0) * 0.1
-  const x = cx(cell.box)
-  const y = cy(cell.box)
-  return x >= rect.x0 - mx && x <= rect.x1 + mx && y >= rect.y0 - my && y <= rect.y1 + my
-}
-
-/** 有 cls2 容器时一艘船就是一个容器：格子按中心归属，最近的那个优先。 */
-function containerShips(cells: Slot[], containers: Box[]): { ships: RawShip[]; rest: Slot[] } {
-  const ships: RawShip[] = containers.map((rect) => ({ rect, cells: [] }))
-  const rest: Slot[] = []
-  for (const cell of cells) {
-    let best = -1
-    let bestD = Number.POSITIVE_INFINITY
-    ships.forEach((ship, i) => {
-      if (!ship.rect || !insideContainer(cell, ship.rect)) return
-      const d = Math.hypot(cx(cell.box) - cx(ship.rect), cy(cell.box) - cy(ship.rect))
-      if (d < bestD) {
-        bestD = d
-        best = i
-      }
-    })
-    if (best < 0) rest.push(cell)
-    else ships[best].cells.push(cell)
-  }
-  return { ships: ships.filter((s) => s.cells.length), rest }
 }
 
 /**
  * 显示用的分组：列表层级、画布高亮、清单图三处共用同一套编号。
- * 自定义装备（looseIds 里有）不参与分船，容器框不进任何一组。
+ * 船只由格子并簇得到；自定义装备（looseIds 里有）不参与分船，cls2 容器也不参与，它只用于导出数据集。
  */
 export function groupShips(slots: Slot[], looseIds: ReadonlySet<FrameId>): Grouped {
   const loose: Slot[] = []
   const onboard: Slot[] = []
-  const containers: Box[] = []
   for (const slot of slots) {
-    if (slot.box.cls === CONTAINER) {
-      if (!looseIds.has(slot.id)) containers.push(slot.box)
-      continue
-    }
+    if (slot.box.cls === CONTAINER) continue
     if (looseIds.has(slot.id)) loose.push(slot)
     else onboard.push(slot)
   }
 
-  const numbered = containers.length
-    ? containerShips(onboard, containers)
-    : { ships: [] as RawShip[], rest: onboard }
-  const raw: RawShip[] = [...numbered.ships]
-  for (const cluster of shipClusters(numbered.rest.map((s) => s.box))) {
-    raw.push({ cells: cluster.boxes.map((i) => numbered.rest[i]), rect: null })
-  }
+  const raw: RawShip[] = shipClusters(onboard.map((s) => s.box)).map((cluster) => ({
+    cells: cluster.boxes.map((i) => onboard[i]),
+  }))
 
   raw.sort((a, b) => {
     const y1 = Math.min(...a.cells.map((c) => c.box.y0))
@@ -278,7 +224,7 @@ export function groupShips(slots: Slot[], looseIds: ReadonlySet<FrameId>): Group
       group = { fleet, ships: [] }
       fleets.push(group)
     }
-    group.ships.push({ fleet, ship: shipIndex, rect: ship.rect ?? bounds(cells), cells })
+    group.ships.push({ fleet, ship: shipIndex, rect: bounds(cells), cells })
   })
 
   fleets.sort((a, b) => a.fleet - b.fleet)

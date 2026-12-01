@@ -3,7 +3,7 @@ import { decode, nms } from '../src/core/detect'
 import { parseLibrary } from '../src/core/library'
 import { CAND_MIN } from '../src/core/classify'
 import { pickCandidates, similarSlots, topK } from '../src/core/match'
-import { containerOrder, refOrder } from '../src/core/order'
+import { refOrder } from '../src/core/order'
 import { PAD, padChw, tilesFor } from '../src/core/preprocess'
 import { resizeRgbChw } from '../src/core/resize'
 import type { Box } from '../src/core/types'
@@ -110,45 +110,6 @@ describe('refOrder', () => {
   it('田字格按行再按列编号', () => {
     const boxes = [box(20, 20, 30, 30), box(20, 0, 30, 10), box(0, 20, 10, 30), box(0, 0, 10, 10)]
     expect(refOrder(boxes)).toEqual([3, 1, 2, 0])
-  })
-})
-
-describe('containerOrder', () => {
-  it('一字形容器排在自己的格子前面，格子在容器内按 x 排序', () => {
-    const boxes = [
-      box(80, 10, 90, 40),
-      box(5, 10, 15, 40),
-      box(0, 0, 100, 50, 2),
-      box(55, 10, 65, 40),
-      box(30, 10, 40, 40),
-    ]
-    expect(containerOrder(boxes)).toEqual([2, 1, 4, 3, 0])
-  })
-
-  it('田字形容器排在自己的格子前面，格子在容器内按行再按列排序', () => {
-    const boxes = [
-      box(25, 25, 45, 45),
-      box(0, 0, 20, 20),
-      box(0, 0, 50, 50, 2),
-      box(25, 0, 45, 20),
-      box(0, 25, 20, 45),
-    ]
-    expect(containerOrder(boxes)).toEqual([2, 1, 3, 4, 0])
-  })
-
-  it('没有容器时退回几何排序', () => {
-    const boxes = [box(20, 0, 30, 10), box(0, 0, 10, 10)]
-    expect(containerOrder(boxes)).toEqual([1, 0])
-  })
-
-  it('容器一格里也没有时仍然留在结果里', () => {
-    const boxes = [box(0, 0, 50, 20, 2), box(60, 0, 70, 10), box(90, 0, 100, 10), box(0, 30, 10, 40, 2)]
-    expect(containerOrder(boxes)).toEqual([0, 3, 1, 2])
-  })
-
-  it('只有容器时也不返回空', () => {
-    const boxes = [box(0, 0, 50, 20, 2), box(0, 30, 50, 50, 2)]
-    expect(containerOrder(boxes)).toEqual([0, 1])
   })
 })
 

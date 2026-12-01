@@ -10,12 +10,6 @@ function mean(v: number[]): number {
   return v.reduce((s, x) => s + x, 0) / v.length
 }
 
-function median(v: number[]): number {
-  const s = [...v].sort((a, b) => a - b)
-  const mid = s.length >> 1
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
-}
-
 /** 纯几何排序：同一艘船的格子聚组，组间先按行再按列，组内按行内 x。 */
 export function refOrder(boxes: Box[]): number[] {
   const n = boxes.length
@@ -78,67 +72,16 @@ export function refOrder(boxes: Box[]): number[] {
   return order
 }
 
-/** 有容器类时按容器分组排序：容器排在自己的格子前面，未被覆盖的格子退回几何排序并排在最后。 */
-export function containerOrder(boxes: Box[]): number[] {
-  const cells: number[] = []
-  const conts: number[] = []
-  boxes.forEach((b, i) => (b.cls === 2 ? conts : cells).push(i))
-  if (!conts.length) return refOrder(boxes)
-
-  const groups = new Map<number, number[]>()
-  for (const c of conts) groups.set(c, [])
-  const orphans: number[] = []
-  for (const i of cells) {
-    const hit = conts.find((c) => {
-      const b = boxes[c]
-      return b.x0 <= cx(boxes[i]) && cx(boxes[i]) <= b.x1 && b.y0 <= cy(boxes[i]) && cy(boxes[i]) <= b.y1
-    })
-    if (hit === undefined) orphans.push(i)
-    else groups.get(hit)!.push(i)
-  }
-
-  const cellH = cells.length ? median(cells.map((i) => bh(boxes[i]))) : 0
-  const contH = median(conts.map((c) => bh(boxes[c])))
-
-  const ordered = [...conts].sort((a, b) => {
-    const ka = Math.round(cy(boxes[a]) / Math.max(1, 0.5 * contH))
-    const kb = Math.round(cy(boxes[b]) / Math.max(1, 0.5 * contH))
-    return ka !== kb ? ka - kb : cx(boxes[a]) - cx(boxes[b])
-  })
-
-  const out: number[] = []
-  for (const c of ordered) {
-    out.push(c)
-    const g = groups.get(c)!
-    const ratio = bw(boxes[c]) / Math.max(bh(boxes[c]), 1e-6)
-    if (ratio >= 1.6) {
-      out.push(...g.sort((i, j) => cx(boxes[i]) - cx(boxes[j])))
-      continue
-    }
-    const tol = 0.5 * (g.length ? median(g.map((i) => bh(boxes[i]))) : cellH)
-    const rows: number[][] = []
-    for (const i of [...g].sort((i, j) => cy(boxes[i]) - cy(boxes[j]))) {
-      const last = rows[rows.length - 1]
-      if (last && Math.abs(cy(boxes[i]) - cy(boxes[last[0]])) <= tol) last.push(i)
-      else rows.push([i])
-    }
-    for (const row of rows) out.push(...row.sort((i, j) => cx(boxes[i]) - cx(boxes[j])))
-  }
-  if (orphans.length) {
-    out.push(...refOrder(orphans.map((i) => boxes[i])).map((k) => orphans[k]))
-  }
-  return out
-}
-
-/** 先按舰队与舰船排，舰船内部按容器或几何排序。 */
+/** 按舰队与舰船排：船由格子并簇得到，船内按行优先、从左到右；cls2 容器不参与分船，排在最后。 */
 export function orderBoxes(boxes: Box[]): number[] {
+  const cells: number[] = []
+  const containers: number[] = []
+  boxes.forEach((b, i) => (b.cls === 2 ? containers : cells).push(i))
   const order: number[] = []
-  for (const cluster of shipClusters(boxes)) {
-    const local = cluster.boxes.some((i) => boxes[i].cls === 2)
-      ? containerOrder(cluster.boxes.map((i) => boxes[i]))
-      : refOrder(cluster.boxes.map((i) => boxes[i]))
-    order.push(...local.map((k) => cluster.boxes[k]))
+  for (const cluster of shipClusters(cells.map((i) => boxes[i]))) {
+    const members = cluster.boxes.map((k) => cells[k])
+    const local = refOrder(members.map((i) => boxes[i]))
+    order.push(...local.map((m) => members[m]))
   }
-  return order
+  return order.concat(containers)
 }
-
