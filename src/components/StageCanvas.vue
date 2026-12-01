@@ -43,7 +43,16 @@ const emit = defineEmits<{
   draw: [Box]
   move: [string, Box]
   commit: [string]
-  hover: [{ id: string | null; ship: string | null }]
+  /** rect 是这一框在画布里的位置与尺寸（CSS 像素），给悬停浮层定位用。 */
+  hover: [
+    {
+      id: string | null
+      ship: string | null
+      rect: { x: number; y: number; w: number; h: number } | null
+      /** 这一格属于第一排就向上弹浮层，免得盖住同船的下一排。 */
+      above: boolean
+    },
+  ]
 }>()
 
 const host = ref<HTMLDivElement | null>(null)
@@ -219,6 +228,15 @@ function toInside(p: { x: number; y: number }): { x: number; y: number } {
   return { x: clamp(q.x, 0, img.width), y: clamp(q.y, 0, img.height) }
 }
 
+function onScreen(b: Box): { x: number; y: number; w: number; h: number } {
+  return {
+    x: offset.value.x + b.x0 * factor.value,
+    y: offset.value.y + b.y0 * factor.value,
+    w: (b.x1 - b.x0) * factor.value,
+    h: (b.y1 - b.y0) * factor.value,
+  }
+}
+
 function cornerAt(b: Box, x: number, y: number, pad: number): Corner {
   const near = (v: number, t: number) => Math.abs(v - t) <= pad
   if (near(x, b.x0) && near(y, b.y0)) return 'nw'
@@ -284,14 +302,20 @@ function onPointerMove(ev: PointerEvent): void {
     return
   }
   if (press) return
+  // 浮层只服务鼠标：触摸抬手要开单件详情，不能让浮层跟着手指闪一下。
+  if (ev.pointerType !== 'mouse') return
   const hit = hitTest(props.slots, p.x, p.y, 6 / factor.value)
   const id = hit?.id ?? null
   // 悬停在船里的格缝上也要让这艘船加重，所以船按位置找，不看有没有命中格
-  const ship = props.ships.find((s) => p.x >= s.rect.x0 && p.x <= s.rect.x1 && p.y >= s.rect.y0 && p.y <= s.rect.y1)?.key ?? null
+  const cluster = props.ships.find((s) => p.x >= s.rect.x0 && p.x <= s.rect.x1 && p.y >= s.rect.y0 && p.y <= s.rect.y1)
+  const ship = cluster?.key ?? null
+  // 船的装备最多两排：格心在船框中线之上就是第一排。自定义装备不挂在船上，一律往上弹。
+  const above =
+    hit && cluster ? (hit.box.y0 + hit.box.y1) / 2 < (cluster.rect.y0 + cluster.rect.y1) / 2 : true
   if (id !== hoverId.value || ship !== hoverShip.value) {
     hoverId.value = id
     hoverShip.value = ship
-    emit('hover', { id, ship })
+    emit('hover', { id, ship, rect: id && hit ? onScreen(hit.box) : null, above })
     render()
   }
 }
@@ -312,7 +336,7 @@ function onPointerLeave(): void {
   if (hoverId.value === null && hoverShip.value === null) return
   hoverId.value = null
   hoverShip.value = null
-  emit('hover', { id: null, ship: null })
+  emit('hover', { id: null, ship: null, rect: null, above: true })
   render()
 }
 

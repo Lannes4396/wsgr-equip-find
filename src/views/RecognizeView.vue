@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ImagePlus } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { ComponentPublicInstance } from 'vue'
+import { ImagePlus, PanelLeft } from 'lucide-vue-next'
 import { usePageBitmap } from '@/composables/pageBitmap'
 import { useShare } from '@/composables/share'
 import { useToast } from '@/lib/toast'
+import { placePopover } from '@/core/popover'
 import { useSessionStore } from '@/stores/session'
 import Button from '@/components/ui/Button.vue'
 import EquipPicker from '@/components/EquipPicker.vue'
@@ -11,6 +13,7 @@ import ExampleShot from '@/components/ExampleShot.vue'
 import PlayerActions from '@/components/PlayerActions.vue'
 import SlotList from '@/components/SlotList.vue'
 import EquipSheet from '@/components/EquipSheet.vue'
+import SlotPopover from '@/components/SlotPopover.vue'
 import StageCanvas from '@/components/StageCanvas.vue'
 
 const session = useSessionStore()
@@ -29,6 +32,30 @@ const cellSheet = ref<string | null>(null)
 const allSheet = ref(false)
 const pickerFor = ref<string | null>(null)
 const sheetDrag = ref(0)
+
+/** 宽到能同时放下列表与画布时列表默认展开，窄于此默认收起。 */
+const wideList = ref(matchMedia('(min-width: 1400px)').matches)
+const listOpen = ref(wideList.value)
+
+type PopRect = { x: number; y: number; w: number; h: number }
+
+/** 画布上悬停的那一框：浮层里放它的 SlotRow，指针移进浮层就保持。 */
+const popId = ref<string | null>(null)
+const popRect = ref<PopRect | null>(null)
+const popAbove = ref(true)
+const popIn = ref(false)
+const popHeight = ref(0)
+const stageBox = ref<HTMLElement | null>(null)
+const stageSize = ref({ w: 0, h: 0 })
+/** 画布在页面里的偏移：浮层挂在根节点上，坐标要从画布换算过来。 */
+const stageOrigin = ref({ x: 0, y: 0 })
+let popTimer: number | null = null
+let stageObserver: ResizeObserver | null = null
+
+const POP_W = 560
+const POP_GRACE = 180
+
+watch(wideList, (v) => (listOpen.value = v))
 
 const stageSlots = computed(() => session.drawn)
 // 画布上按列表顺序给船连续编号：画布没有舰队标题，每队从 1 数会撞号。
@@ -115,14 +142,67 @@ function onCellTap(id: string): void {
   if (single.value) cellSheet.value = id
 }
 
-/** 悬停即选中：指针落在哪一格，哪一格就是当前格，右侧列表跟着展开、滚到它。 */
+/** 悬停只加重描边，选中交给点击与键盘。 */
 function hoverSlot(id: string | null): void {
   hoverId.value = id
-  if (id) session.selectSlot(id)
 }
 
-function onStageHover(e: { id: string | null }): void {
-  hoverSlot(e.id)
+const popSlot = computed(() => (popId.value ? (session.slots.find((s) => s.id === popId.value) ?? null) : null))
+const popStyle = computed(() => {
+  const r = popRect.value
+  const place = r ? placePopover(r, stageSize.value, { h: popHeight.value }, POP_W, popAbove.value) : null
+  if (!place) return null
+  return {
+    left: `${stageOrigin.value.x + place.left}px`,
+    top: `${stageOrigin.value.y + place.top}px`,
+    width: `${place.width}px`,
+  }
+})
+
+function clearPopTimer(): void {
+  if (popTimer !== null) {
+    clearTimeout(popTimer)
+    popTimer = null
+  }
+}
+
+/** 从框挪到浮层要跨过空白，留一点时间给指针；浮层里的换装备面板开着时不收。 */
+function closePopSoon(): void {
+  clearPopTimer()
+  popTimer = window.setTimeout(() => {
+    popTimer = null
+    if (popIn.value || openFor.value === popId.value) return
+    popId.value = null
+    popRect.value = null
+  }, POP_GRACE)
+}
+
+function enterPopover(): void {
+  popIn.value = true
+  clearPopTimer()
+}
+
+function leavePopover(): void {
+  popIn.value = false
+  closePopSoon()
+}
+
+/** 浮层高度由它自己量好报上来，位置才能把竖直中心对到框上。 */
+function measured(height: number): void {
+  popHeight.value = height
+}
+
+function onStageHover(e: { id: string | null; ship: string | null; rect: PopRect | null; above: boolean }): void {
+  hoverId.value = e.id
+  clearPopTimer()
+  if (e.id && e.rect) {
+    popId.value = e.id
+    popRect.value = e.rect
+    popAbove.value = e.above
+    popIn.value = false
+    return
+  }
+  if (!popIn.value) closePopSoon()
 }
 
 function toggle(id: string): void {
@@ -178,9 +258,32 @@ async function save(): Promise<void> {
   else await share.download()
 }
 
+/** 布局切换会换掉画布节点，用函数式 ref 把尺寸与位置的观察器跟着挪过去。 */
+function setStageBox(el: Element | ComponentPublicInstance | null): void {
+  stageObserver?.disconnect()
+  stageObserver = null
+  stageBox.value = el instanceof HTMLElement ? el : null
+  const node = stageBox.value
+  if (!node) {
+    stageSize.value = { w: 0, h: 0 }
+    return
+  }
+  const sync = (): void => {
+    stageSize.value = { w: node.clientWidth, h: node.clientHeight }
+    const box = node.getBoundingClientRect()
+    const root = host.value?.getBoundingClientRect()
+    stageOrigin.value = { x: root ? box.left - root.left : 0, y: root ? box.top - root.top : 0 }
+  }
+  sync()
+  stageObserver = new ResizeObserver(sync)
+  stageObserver.observe(node)
+}
+
 onMounted(() => {
   track('(min-width: 1100px)', wide)
   track('(max-width: 767px)', single)
+  track('(min-width: 1400px)', wideList)
+
   addEventListener('keydown', onKey)
   addEventListener('paste', onPaste)
   host.value?.addEventListener('dragover', (e) => e.preventDefault())
@@ -190,6 +293,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   removeEventListener('keydown', onKey)
   removeEventListener('paste', onPaste)
+  clearPopTimer()
+  stageObserver?.disconnect()
 })
 </script>
 
@@ -214,7 +319,7 @@ onBeforeUnmount(() => {
 
     <!-- 宽屏：列表 / 画布 / 操作区 -->
     <div v-else-if="wide" class="flex min-h-0 flex-1">
-      <aside class="flex w-[clamp(480px,38vw,640px)] shrink-0 flex-col border-r border-line bg-panel">
+      <aside v-if="listOpen" class="flex w-[clamp(480px,38vw,640px)] shrink-0 flex-col border-r border-line bg-panel">
         <p v-if="session.error" class="border-b border-danger/30 bg-danger/8 px-3 py-2 text-[12.5px] text-danger">
           {{ session.error }}
         </p>
@@ -236,7 +341,7 @@ onBeforeUnmount(() => {
           @hover="hoverSlot"
         />
       </aside>
-      <div class="relative min-w-0 flex-1">
+      <div :ref="setStageBox" class="relative min-w-0 flex-1">
         <StageCanvas
           :bitmap="bitmap"
           :slots="stageSlots"
@@ -264,6 +369,21 @@ onBeforeUnmount(() => {
             {{ session.progress.done }}/{{ session.progress.total }}
           </span>
         </div>
+        <button
+          type="button"
+          class="absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/95 px-2.5 py-1.5 text-[12px] shadow-sm hover:bg-panel-2"
+          :aria-expanded="listOpen"
+          @click="listOpen = !listOpen"
+        >
+          <PanelLeft class="size-4" />
+          全部结果
+        </button>
+        <p
+          v-if="session.error"
+          class="absolute inset-x-3 bottom-3 z-20 rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger"
+        >
+          {{ session.error }}
+        </p>
       </div>
       <aside class="w-[clamp(260px,22vw,300px)] shrink-0 overflow-y-auto border-l border-line bg-panel">
         <PlayerActions :bitmap="bitmap" :single="false" @open="pick" @all="allSheet = true" @save="save" />
@@ -298,7 +418,7 @@ onBeforeUnmount(() => {
           @hover="hoverSlot"
         />
       </aside>
-      <div class="relative min-w-0 flex-1">
+      <div :ref="setStageBox" class="relative min-w-0 flex-1">
         <StageCanvas
           :bitmap="bitmap"
           :slots="stageSlots"
@@ -328,7 +448,7 @@ onBeforeUnmount(() => {
 
     <!-- 单列：画布在上，操作区贴底 -->
     <template v-else>
-      <div class="relative min-h-0 flex-1">
+      <div :ref="setStageBox" class="relative min-h-0 flex-1">
         <StageCanvas
           :bitmap="bitmap"
           :slots="stageSlots"
@@ -414,6 +534,25 @@ onBeforeUnmount(() => {
       :current="pickerCurrent"
       @close="pickerFor = null"
       @pick="pickEquip"
+    />
+
+    <!-- 画布上悬停那一格的详情：宽窄与移动版同一套，靠鼠标进入浮层保持。 -->
+    <SlotPopover
+      v-if="popSlot && popStyle"
+      :slot="popSlot"
+      :bitmap="bitmap"
+      :selected="popSlot.id === session.selectedId"
+      :open="openFor === popSlot.id"
+      :place="popStyle"
+      @select="session.selectSlot(popSlot.id)"
+      @remove="removeSlot(popSlot.id)"
+      @toggle="toggle(popSlot.id)"
+      @pick="pickFrom(popSlot.id, $event)"
+      @browse="browse(popSlot.id)"
+      @close="openFor = null"
+      @enter="enterPopover"
+      @leave="leavePopover"
+      @measure="measured"
     />
   </div>
 </template>
