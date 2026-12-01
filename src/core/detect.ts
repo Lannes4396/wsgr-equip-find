@@ -41,6 +41,34 @@ export function decode(
   return boxes
 }
 
+export const SIZE_MIN = 0.6
+export const SIZE_MAX = 1.6
+
+function medianOf(values: number[]): number {
+  if (!values.length) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = sorted.length >> 1
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+/**
+ * 检测结果出来后的尺寸预筛：一支舰队的格子尺寸相等，全图取宽、高各自的中位数，
+ * 偏离 0.6–1.6 的格子丢掉。一条边偏了会整框出窗，这样的框留着会把并簇阈值和格尺寸一起带偏。
+ * 容器尺度与格子不同，不参与中位数，也不筛掉。
+ */
+export function keepBySize(boxes: Box[]): Box[] {
+  const cells = boxes.filter((b) => b.cls !== 2)
+  if (cells.length < 2) return [...boxes]
+  const mw = medianOf(cells.map((b) => b.x1 - b.x0))
+  const mh = medianOf(cells.map((b) => b.y1 - b.y0))
+  return boxes.filter((b) => {
+    if (b.cls === 2) return true
+    const w = b.x1 - b.x0
+    const h = b.y1 - b.y0
+    return w >= SIZE_MIN * mw && w <= SIZE_MAX * mw && h >= SIZE_MIN * mh && h <= SIZE_MAX * mh
+  })
+}
+
 export function iou(a: Box, b: Box): number {
   const x0 = Math.max(a.x0, b.x0)
   const y0 = Math.max(a.y0, b.y0)

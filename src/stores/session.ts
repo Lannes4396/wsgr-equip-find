@@ -1,6 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { clampBox } from '@/core/edit'
+import { keepBySize } from '@/core/detect'
 import { layoutBoxes } from '@/core/layout'
 import { SPECIAL_SLOTS } from '@/core/library'
 import { groupShips } from '@/core/ships'
@@ -163,7 +164,7 @@ function createSession(scope: PageScope) {
       progress.value = { phase: 'detect', done: 0, total: 0 }
       const bitmap = await decode(page.file)
       const result = await client.detect({ bitmap, rect: null }, (p) => (progress.value = p))
-      page.detect = result.boxes.map((box, i) => ({
+      page.detect = keepBySize(result.boxes).map((box, i) => ({
         id: `d${i}`,
         box: clampBox(box, page.width, page.height),
       }))

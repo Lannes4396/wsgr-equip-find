@@ -3,9 +3,6 @@ import type { Box } from './types'
 
 /** 宽高比达到这个值就当成一字船（1×4），否则田字船（2×2）。 */
 const HORIZONTAL_RATIO = 2.8
-/** 尺寸预筛：边长相对全图中位数的窗口，超出就不是格子。 */
-const SIZE_MIN = 0.6
-const SIZE_MAX = 1.6
 /** 舰队切行阈值，乘全图格高中位数。 */
 const FLEET_ROW = 0.5
 /** 判定"这条边没有位移"的像素容差。 */
@@ -66,25 +63,6 @@ function boundsOf(cells: Box[]): Box {
   }
 }
 
-/**
- * 尺寸预筛：全队尺寸相等，所以全集一个中位数就够。一条边偏了会整框出窗，
- * 这类框留在样本里会把并簇阈值和格尺寸一起带偏。
- */
-function keepBySize(cells: Box[]): Box[] {
-  if (!cells.length) return []
-  const mw = medianOf(cells.map(wOf))
-  const mh = medianOf(cells.map(hOf))
-  return cells.filter((b) => {
-    const w = wOf(b)
-    const h = hOf(b)
-    return (
-      w >= SIZE_MIN * mw &&
-      w <= SIZE_MAX * mw &&
-      h >= SIZE_MIN * mh &&
-      h <= SIZE_MAX * mh
-    )
-  })
-}
 
 /** 从 n 个下标里取 k 个的全部组合。 */
 function combinations(n: number, k: number): number[][] {
@@ -487,7 +465,7 @@ function fitFleet(fleet: Ship[]): Box[] {
  * 未归属的框丢弃；传入的框只读，返回值全是新对象。
  */
 export function layoutBoxes(input: Box[]): Box[] {
-  const cells = keepBySize(input.filter((b) => b.cls !== 2))
+  const cells = input.filter((b) => b.cls !== 2)
   if (!cells.length) return []
 
   const ships = buildShips(cells)

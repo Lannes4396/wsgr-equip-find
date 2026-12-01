@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decode, nms } from '../src/core/detect'
+import { decode, keepBySize, nms } from '../src/core/detect'
 import { parseLibrary } from '../src/core/library'
 import { CAND_MIN } from '../src/core/classify'
 import { pickCandidates, similarSlots, topK } from '../src/core/match'
@@ -333,5 +333,21 @@ describe('pickCandidates', () => {
 
   it('没有命中时返回空数组', () => {
     expect(pickCandidates([], rec)).toEqual([])
+  })
+})
+
+describe('keepBySize', () => {
+  it('丢掉偏离全图中位数的格子', () => {
+    const boxes = [box(0, 0, 40, 40), box(60, 0, 100, 40), box(120, 0, 160, 40), box(0, 60, 40, 100), box(300, 300, 390, 390)]
+    expect(keepBySize(boxes)).toHaveLength(4)
+  })
+
+  it('容器不参与中位数，也不被筛掉', () => {
+    const boxes = [box(0, 0, 40, 40), box(60, 0, 100, 40), box(120, 0, 160, 40), box(180, 0, 220, 40), box(0, 0, 220, 40, 2)]
+    expect(keepBySize(boxes)).toHaveLength(5)
+  })
+
+  it('只有一个格子时不筛', () => {
+    expect(keepBySize([box(0, 0, 200, 30)])).toHaveLength(1)
   })
 })
