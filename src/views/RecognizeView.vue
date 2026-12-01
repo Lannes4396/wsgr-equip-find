@@ -10,7 +10,7 @@ import EquipPicker from '@/components/EquipPicker.vue'
 import ExampleShot from '@/components/ExampleShot.vue'
 import PlayerActions from '@/components/PlayerActions.vue'
 import SlotList from '@/components/SlotList.vue'
-import SlotRow from '@/components/SlotRow.vue'
+import EquipSheet from '@/components/EquipSheet.vue'
 import StageCanvas from '@/components/StageCanvas.vue'
 
 const session = useSessionStore()
@@ -25,7 +25,7 @@ const input = ref<HTMLInputElement | null>(null)
 const host = ref<HTMLElement | null>(null)
 const openFor = ref<string | null>(null)
 const hoverId = ref<string | null>(null)
-const shipSheet = ref<{ fleet: number; ship: number } | null>(null)
+const cellSheet = ref<string | null>(null)
 const allSheet = ref(false)
 const pickerFor = ref<string | null>(null)
 const sheetDrag = ref(0)
@@ -48,12 +48,7 @@ const looseIds = computed(() => new Set(session.grouped.loose.map((slot) => slot
 const shipKey = computed(() =>
   session.selectedShip ? `${session.selectedShip.fleet}-${session.selectedShip.ship}` : null,
 )
-const sheet = computed(() => {
-  const at = shipSheet.value
-  if (!at) return null
-  const fleet = session.grouped.fleets.find((f) => f.fleet === at.fleet)
-  return fleet?.ships.find((s) => s.ship === at.ship) ?? null
-})
+const sheetSlot = computed(() => session.slots.find((s) => s.id === cellSheet.value) ?? null)
 const pickerCurrent = computed(() => {
   const slot = session.slots.find((s) => s.id === pickerFor.value)
   return slot?.cell?.index ?? null
@@ -112,14 +107,12 @@ function onShipKey(key: string): void {
 
 function selectShipRow(fleet: number, ship: number): void {
   session.selectShip(fleet, ship)
-  if (single.value) shipSheet.value = { fleet, ship }
 }
 
-/** 单列里列表不可见，点某一格就把所属船的浮窗打开，否则选中了也没处看。 */
+/** 单列里列表不可见，点哪一格就打开那一件的详情：浮层里没有悬停，信息一次全给。 */
 function onCellTap(id: string): void {
   session.selectSlot(id)
-  const at = session.grouped.numbers.get(id)
-  if (single.value && at) shipSheet.value = { fleet: at.fleet, ship: at.ship }
+  if (single.value) cellSheet.value = id
 }
 
 /** 悬停即选中：指针落在哪一格，哪一格就是当前格，右侧列表跟着展开、滚到它。 */
@@ -152,6 +145,7 @@ function pickFrom(id: string, index: number): void {
 function removeSlot(id: string): void {
   session.removeFrame(id)
   openFor.value = null
+  cellSheet.value = null
 }
 
 function browse(id: string): void {
@@ -159,8 +153,9 @@ function browse(id: string): void {
   openFor.value = null
 }
 
+
 function closeSheets(): void {
-  shipSheet.value = null
+  cellSheet.value = null
   allSheet.value = false
   sheetDrag.value = 0
 }
@@ -363,25 +358,24 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <!-- 移动端：点船后的中央浮窗 -->
-    <div v-if="sheet" class="fixed inset-0 z-40" @click.self="closeSheets()">
-      <div class="absolute top-1/2 left-1/2 w-[min(92vw,360px)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-panel shadow-lg">
-        <p class="border-b border-line px-3 py-2 text-[12.5px] font-medium">舰船 {{ sheet.ship + 1 }} · 四格</p>
-        <SlotRow
-          v-for="cell in sheet.cells"
-          :key="cell.id"
-          :slot="cell"
-          :bitmap="bitmap"
-          :selected="cell.id === session.selectedId"
-          :open="openFor === cell.id"
-          @select="session.selectSlot(cell.id)"
-          @remove="removeSlot(cell.id)"
-          @toggle="toggle(cell.id)"
-          @pick="pickEquip($event)"
-          @browse="browse(cell.id)"
-          @close="openFor = null"
-        />
-      </div>
+    <!-- 移动端：单件装备详情。装配四格挤在浮窗里没有位置放属性，改成一次只看一件。 -->
+    <div
+      v-if="sheetSlot"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-fg/25 px-3"
+      @click.self="closeSheets()"
+    >
+      <EquipSheet
+        :slot="sheetSlot"
+        :bitmap="bitmap"
+        :selected="sheetSlot.id === session.selectedId"
+        :open="openFor === sheetSlot.id"
+        @select="onCellTap(sheetSlot.id)"
+        @remove="removeSlot(sheetSlot.id)"
+        @toggle="toggle(sheetSlot.id)"
+        @pick="pickEquip($event)"
+        @browse="browse(sheetSlot.id)"
+        @close="openFor = null"
+      />
     </div>
 
     <!-- 移动端：全部结果 -->
@@ -403,7 +397,7 @@ onBeforeUnmount(() => {
           :selected-ship="session.selectedShip"
           :open-for="openFor"
           :hover-id="hoverId"
-          @select="session.selectSlot($event)"
+          @select="onCellTap($event)"
           @select-ship="selectShipRow"
           @remove="removeSlot"
           @toggle="toggle"

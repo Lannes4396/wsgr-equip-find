@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { effectFacts, obtainFacts, statFacts, typeName } from '../src/core/facts'
+import { detailSections, effectFacts, obtainFacts, statFacts, typeName } from '../src/core/facts'
 import type { EquipRecord } from '../src/core/library'
 
 const ORDER = ['火力', '命中', '射程', '对空']
@@ -133,5 +133,77 @@ describe('obtainFacts', () => {
   it('没有任何来源时也给出不可开发', () => {
     expect(obtainFacts(null)).toEqual([])
         expect(obtainFacts(record({ ownShips: [], dock: [], devTime: '' })).map((f) => f.text)).toEqual(['不可开发'])
+  })
+})
+describe('detailSections', () => {
+  const TIERS = { T1: '战术价值极高', T2: '有战术价值' }
+
+  it('分段顺序是装备属性、特殊效果、获取方式', () => {
+    const sections = detailSections(
+      record({
+        stats: { 火力: 20, 射程: '长' },
+        effects: ['增加15%护甲穿透'],
+        aac: 25,
+        devTime: '0:05:00',
+      }),
+      TIERS,
+      ORDER,
+    )
+    expect(sections.map((s) => s.title)).toEqual(['装备属性', '特殊效果', '获取方式'])
+    expect(sections[0].lines).toEqual(['火力 20', '射程 长'])
+    expect(sections[1].lines).toEqual(['增加15%护甲穿透', '对空补正 25%'])
+  })
+
+  it('战利品那段带限购方式与档位说明', () => {
+    const obtain = detailSections(
+      record({ shop: { tier: 'T1', price: 130, limit: 1, kind: '拥有', comment: '推荐。' } }),
+      TIERS,
+    ).find((s) => s.title === '获取方式')!
+    expect(obtain.lines).toEqual(['不可开发', '战利品 130；限拥有 1 件；T1：战术价值极高；推荐。'])
+  })
+
+  it('开发配方摊成阈值，活动与任务分开写', () => {
+    const obtain = detailSections(
+      record({
+        devTime: '0:40:50',
+        devFormula: [10, 130, 210, 10],
+        events: ['2014年10月23日登录奖励', '某任务奖励'],
+      }),
+    ).find((s) => s.title === '获取方式')!
+    expect(obtain.lines).toEqual([
+      '开发时长 0:40:50',
+      '开发阈值 油 10 · 弹 130 · 钢 210 · 铝 10',
+      '活动奖励：2014年10月23日登录奖励',
+      '任务奖励：某任务奖励',
+    ])
+  })
+
+  it('没有资料时不硬凑分段', () => {
+    expect(detailSections(record())).toEqual([{ title: '获取方式', lines: ['不可开发'] }])
+    expect(detailSections(null)).toEqual([])
+  })
+
+  it('行内 tooltip 里的每句都能在详情里找到', () => {
+    const full = record({
+      stats: { 火力: 24 },
+      effects: ['增加15%护甲穿透'],
+      aac: 25,
+      aaRate: 1,
+      baux: 8,
+      ownShips: ['南达科他(BB-57)', '华盛顿（儿童节）'],
+      dock: [{ name: '济南', text: '由特别船坞的济南项目开发' }],
+      devTime: '0:40:50',
+      devFormula: [10, 130, 210, 10],
+      shop: { tier: 'T2', part: 1, price: 120, limit: 2, kind: '兑换', comment: '穿甲弹属性很好' },
+      events: ['2014年10月23日登录奖励', '「乌兰○托附近水域(1-5)的恶魔」任务奖励'],
+    })
+    const text = detailSections(full, TIERS, ORDER)
+      .flatMap((s) => s.lines)
+      .join('\n')
+    for (const fact of [...effectFacts(full), ...obtainFacts(full, TIERS)]) {
+      for (const piece of (fact.tip ?? '').split(/[\n；]/).filter(Boolean)) {
+        expect(text, `${fact.text} 的「${piece}」`).toContain(piece)
+      }
+    }
   })
 })

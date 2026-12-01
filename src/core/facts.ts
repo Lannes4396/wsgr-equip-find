@@ -104,3 +104,46 @@ export function obtainFacts(record: EquipRecord | null, tiers: Record<string, st
   if (tasks.length) facts.push({ text: '任务奖励', tip: tasks.join('\n'), tone: 'task' })
   return facts
 }
+/** 详情页的一段：触摸屏没有悬停，tip 里的东西必须摊开成正文。 */
+export interface Section {
+  title: string
+  lines: string[]
+}
+
+/**
+ * 移动端详情用的分段文本。与 obtainFacts 同源，保证行内 tooltip 里有的内容详情里都有；
+ * 战利品那段直接复用 shopTip，避免两处各写一套「限拥有 / 限兑换」的措辞。
+ */
+export function detailSections(
+  record: EquipRecord | null,
+  tiers: Record<string, string> = {},
+  order: string[] = [],
+): Section[] {
+  if (!record) return []
+  const out: Section[] = []
+
+  const stats = statEntries(record, order)
+  if (stats.length) out.push({ title: '装备属性', lines: stats.map(([k, v]) => `${k} ${v}`) })
+
+  const effects = effectFacts(record).map((f) => f.text)
+  if (effects.length) out.push({ title: '特殊效果', lines: effects })
+
+  const obtain: string[] = []
+  const ships = record.ownShips ?? []
+  if (ships.length) obtain.push(`舰船自带 · 共 ${ships.length} 艘：${ships.join('、')}`)
+  for (const entry of record.dock ?? []) obtain.push(`特别船坞 · ${entry.name}：${entry.text}`)
+  if (record.devTime) {
+    obtain.push(`开发时长 ${record.devTime}`)
+    const f = record.devFormula
+    if (f?.length === 4) obtain.push(`开发阈值 油 ${f[0]} · 弹 ${f[1]} · 钢 ${f[2]} · 铝 ${f[3]}`)
+  } else {
+    obtain.push('不可开发')
+  }
+  if (record.shop?.price) obtain.push(`战利品 ${record.shop.price}；${shopTip(record.shop, tiers)}`)
+  for (const text of record.events ?? []) {
+    obtain.push(`${text.includes('任务') ? '任务奖励' : '活动奖励'}：${text}`)
+  }
+  if (obtain.length) out.push({ title: '获取方式', lines: obtain })
+
+  return out
+}
