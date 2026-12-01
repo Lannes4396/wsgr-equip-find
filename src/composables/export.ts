@@ -58,8 +58,8 @@ function labelsOf(page: PageModel, slots: Slot[]): Map<FrameId, string> {
   return labels
 }
 
-export function useExport() {
-  const session = useSessionStore()
+/** 只读要导出的那些页面；识别页与标注页各有一份，由调用方决定用哪一份。 */
+export function useExport(session: Pick<ReturnType<typeof useSessionStore>, 'pages'> = useSessionStore()) {
   const model = useModelStore()
   const exporting = ref(false)
   const note = ref<string | null>(null)

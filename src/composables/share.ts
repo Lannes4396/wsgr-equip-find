@@ -14,8 +14,10 @@ interface Named {
   n: number
 }
 
-export function useShare(bitmap: Ref<ImageBitmap | null>) {
-  const session = useSessionStore()
+export function useShare(
+  bitmap: Ref<ImageBitmap | null>,
+  session: Pick<ReturnType<typeof useSessionStore>, 'active'> = useSessionStore(),
+) {
   const toast = useToast()
   const sharing = ref(false)
 

@@ -15,7 +15,7 @@ import { useExport } from '@/composables/export'
 import { usePageBitmap } from '@/composables/pageBitmap'
 import { useToast } from '@/lib/toast'
 import { pageSlots } from '@/core/slots'
-import { useSessionStore } from '@/stores/session'
+import { useReviewSessionStore } from '@/stores/session'
 import Button from '@/components/ui/Button.vue'
 import Segmented from '@/components/ui/Segmented.vue'
 import CoordInput from '@/components/CoordInput.vue'
@@ -26,9 +26,9 @@ import PageThumb from '@/components/PageThumb.vue'
 import SlotGrid from '@/components/SlotGrid.vue'
 import StageCanvas from '@/components/StageCanvas.vue'
 
-const session = useSessionStore()
+const session = useReviewSessionStore()
 const toast = useToast()
-const exporter = useExport()
+const exporter = useExport(session)
 const bitmap = usePageBitmap(computed(() => session.active?.file ?? null))
 
 const MODES = [
@@ -47,6 +47,7 @@ const folder = ref<HTMLInputElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 const collapsed = ref(new Set<string>())
 const drop = ref<{ pageId: string; id: FrameId; el: HTMLElement } | null>(null)
+const dropAnchor = (): HTMLElement | null => drop.value?.el ?? null
 const pickerFor = ref<{ pageId: string; id: FrameId } | null>(null)
 /** 列表不再靠点击选中：指到哪一行，哪一行就是选中的框。 */
 function hoverRow(id: FrameId): void {
@@ -259,7 +260,11 @@ watch(
   },
 )
 
-onMounted(() => addEventListener('keydown', onKey))
+onMounted(() => {
+  addEventListener('keydown', onKey)
+  // 标注页自己一份数据集，跟识别页各存各的
+  void session.restore()
+})
 onBeforeUnmount(() => removeEventListener('keydown', onKey))
 </script>
 
@@ -475,7 +480,7 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
 
     <EquipDrop
       v-if="drop"
-      :anchor="drop.el"
+      :anchor="dropAnchor"
       :candidates="dropCandidates"
       :current="dropCurrent"
       @pick="pickCell"

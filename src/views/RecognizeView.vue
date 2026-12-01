@@ -19,7 +19,7 @@ import StageCanvas from '@/components/StageCanvas.vue'
 const session = useSessionStore()
 const toast = useToast()
 const bitmap = usePageBitmap(computed(() => session.active?.file ?? null))
-const share = useShare(bitmap)
+const share = useShare(bitmap, session)
 
 const wide = ref(matchMedia('(min-width: 1100px)').matches)
 const single = ref(matchMedia('(max-width: 767px)').matches)

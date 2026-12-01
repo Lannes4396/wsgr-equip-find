@@ -6,7 +6,7 @@ import { SPECIAL_SLOTS } from '@/core/library'
 import { groupShips } from '@/core/ships'
 import { pageSlots, pickCell } from '@/core/slots'
 import type { Box, Edits, Frame, FrameId, PageModel, Slot } from '@/core/types'
-import { loadPages, requestPersistent, savePages, type StoredPage } from '@/platform/store'
+import { loadPages, requestPersistent, savePages, type PageScope, type StoredPage } from '@/platform/store'
 import type { RecognizeProgress } from '@/workers/protocol'
 import { InferClient } from '@/workers/client'
 import { useModelStore } from './model'
@@ -24,12 +24,9 @@ const HISTORY_DEPTH = 60
 /** 同一个字段连续改动的合并窗口：滚轮一格一格拨，撤销时算一步。 */
 const MERGE_MS = 600
 
+/** 模型与图鉴是两边共用的，推理客户端也就只有一个。 */
 const client = new InferClient()
-let nextPage = 0
-let nextDrawn = 0
 let assetsReady = false
-let editKey: string | null = null
-let editAt = 0
 
 function emptyEdits(): Edits {
   return { removed: [], added: [], placed: {}, cells: {} }
@@ -58,8 +55,16 @@ async function decode(file: File): Promise<ImageBitmap> {
   return bitmap
 }
 
-export const useSessionStore = defineStore('session', () => {
+/**
+ * 识别页与标注页各跑各的会话：图片、检测框、分类结果、撤销栈都不共用，
+ * 只共用模型与图鉴这些资源。存储也按这个 scope 分库。
+ */
+function createSession(scope: PageScope) {
   const model = useModelStore()
+  let nextPage = 0
+  let nextDrawn = 0
+  let editKey: string | null = null
+  let editAt = 0
 
   const running = ref(false)
   const stage = ref<Stage>('idle')
@@ -402,7 +407,6 @@ export const useSessionStore = defineStore('session', () => {
     snapshot(page)
     const name = index >= 0 ? (model.byIndex.get(index)?.name ?? '') : (SPECIAL_SLOTS[index] ?? '')
     page.edits.cells = { ...page.edits.cells, [id]: pickCell(slot.cell, index, name) }
-
   }
 
   /** 回到检测结果：丢 layout 与改动，自定义装备和手选的装备、分类缓存都留着。 */
@@ -460,7 +464,7 @@ export const useSessionStore = defineStore('session', () => {
   let persistentAsked = false
 
   async function persist(): Promise<void> {
-    const ok = await savePages(pages.value.map(toStored))
+    const ok = await savePages(pages.value.map(toStored), scope)
     saveError.value = ok ? null : '改动没存进这台设备，刷新会丢；先导出数据集保存下来'
     if (ok && !persistentAsked) {
       persistentAsked = true
@@ -479,7 +483,7 @@ export const useSessionStore = defineStore('session', () => {
     if (restored) return
     restored = true
     try {
-      const rows = await loadPages()
+      const rows = await loadPages(scope)
       if (!rows.length) return
       const good: PageModel[] = []
       let bad = 0
@@ -503,7 +507,7 @@ export const useSessionStore = defineStore('session', () => {
       }
       if (bad) {
         restoreWarning.value = `有 ${bad} 页本机数据读不出来（图片已损坏），已从这台设备清除`
-        await savePages(good.map(toStored))
+        await savePages(good.map(toStored), scope)
       }
       syncCounters(good)
       pages.value = good
@@ -570,4 +574,7 @@ export const useSessionStore = defineStore('session', () => {
     undo,
     redo,
   }
-})
+}
+
+export const useSessionStore = defineStore('session-recognize', () => createSession('recognize'))
+export const useReviewSessionStore = defineStore('session-review', () => createSession('review'))

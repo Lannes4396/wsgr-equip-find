@@ -1,9 +1,17 @@
 import type { Box, Candidate, CellInfo, Edits, Frame, FrameId } from '@/core/types'
 
 const DB_NAME = 'wsgrequip'
-const STORE = 'pages'
+/** 识别页与标注页各存各的，互不覆盖；两边只共用模型与图鉴这些资源。 */
+export type PageScope = 'recognize' | 'review'
+const SCOPES: PageScope[] = ['recognize', 'review']
+/** 旧版把两种页面的结果混在一个库里，升级时并到识别那一侧。 */
+const LEGACY = 'pages'
 /** 记录结构从 EditBox 换成 detect/layout/edits 三层，旧记录读出来会被 isStoredPage 挡掉。 */
-const VERSION = 2
+const VERSION = 3
+
+function storeName(scope: PageScope): string {
+  return `${LEGACY}-${scope}`
+}
 
 export interface StoredPage {
   id: string
@@ -23,19 +31,39 @@ function openDb(): Promise<IDBDatabase | null> {
     const req = indexedDB.open(DB_NAME, VERSION)
     req.onupgradeneeded = () => {
       const db = req.result
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' })
+      for (const scope of SCOPES) {
+        if (!db.objectStoreNames.contains(storeName(scope))) db.createObjectStore(storeName(scope), { keyPath: 'id' })
+      }
+      if (!db.objectStoreNames.contains(LEGACY)) return
+      const tx = req.transaction
+      if (!tx) return
+      const to = tx.objectStore(storeName('recognize'))
+      const copy = tx.objectStore(LEGACY).openCursor()
+      copy.onsuccess = () => {
+        const cursor = copy.result
+        if (cursor) {
+          to.put(cursor.value)
+          cursor.continue()
+          return
+        }
+        try {
+          db.deleteObjectStore(LEGACY)
+        } catch {
+          // 删不掉就先留着，读的时候只认 pages-<scope>，不影响使用
+        }
+      }
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => resolve(null)
   })
 }
 
-export async function loadPages(): Promise<StoredPage[]> {
+export async function loadPages(scope: PageScope): Promise<StoredPage[]> {
   const db = await openDb()
   if (!db) return []
   return new Promise((resolve) => {
-    const tx = db.transaction(STORE, 'readonly')
-    const req = tx.objectStore(STORE).getAll()
+    const tx = db.transaction(storeName(scope), 'readonly')
+    const req = tx.objectStore(storeName(scope)).getAll()
     req.onsuccess = () => {
       const rows = (req.result as unknown[]) ?? []
       resolve(rows.filter(isStoredPage).map(withFixedCells))
@@ -120,13 +148,13 @@ export function isStoredPage(v: unknown): v is StoredPage {
   )
 }
 
-export async function savePages(pages: StoredPage[]): Promise<boolean> {
+export async function savePages(pages: StoredPage[], scope: PageScope): Promise<boolean> {
   const db = await openDb()
   if (!db) return false
   return new Promise<boolean>((resolve) => {
     let failed = false
-    const tx = db.transaction(STORE, 'readwrite')
-    const store = tx.objectStore(STORE)
+    const tx = db.transaction(storeName(scope), 'readwrite')
+    const store = tx.objectStore(storeName(scope))
     try {
       store.clear()
       for (const page of pages) store.put(page)
@@ -139,12 +167,12 @@ export async function savePages(pages: StoredPage[]): Promise<boolean> {
   })
 }
 
-export async function clearPages(): Promise<void> {
+export async function clearPages(scope: PageScope): Promise<void> {
   const db = await openDb()
   if (!db) return
   await new Promise<void>((resolve) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    tx.objectStore(STORE).clear()
+    const tx = db.transaction(storeName(scope), 'readwrite')
+    tx.objectStore(storeName(scope)).clear()
     tx.oncomplete = () => resolve()
     tx.onerror = () => resolve()
   })
