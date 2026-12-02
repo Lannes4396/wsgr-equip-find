@@ -1,0 +1,65 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      # 线上没有同源 assets 可退回（publicDir 在构建时关闭），地址缺失会让页面停在加载态。
+      - name: 检查资源地址
+        run: |
+          if [ -z "$VITE_MANIFEST_URL" ]; then
+            echo "::error::仓库 Variables 里缺 VITE_MANIFEST_URL，指向 R2 上的 manifest.json"
+            exit 1
+          fi
+        env:
+          VITE_MANIFEST_URL: ${{ vars.VITE_MANIFEST_URL }}
+
+      - name: 构建
+        run: npm run build
+        env:
+          VITE_MANIFEST_URL: ${{ vars.VITE_MANIFEST_URL }}
+          # 项目站点默认 /<仓库名>/；用户站点或自定义域在 Variables 里把 VITE_BASE_PATH 设成 /
+          VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || format('/{0}/', github.event.repository.name) }}
+
+      # 推理用的 wasm 走 manifest 里的那份（ort.env.wasm.wasmBinary），包内这份不会被请求。
+      - name: 去掉没被使用的 ort wasm
+        run: rm -f dist/assets/ort-wasm-simd-threaded-*.wasm
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
