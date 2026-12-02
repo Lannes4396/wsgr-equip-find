@@ -1,22 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { Github, PenLine } from 'lucide-vue-next'
+import { Github, Moon, PenLine, Sun } from 'lucide-vue-next'
 import { GAME, MOE, NGA, REPOS, STAR_TIP, WIKI } from './lib/links'
 import BootGate from './components/BootGate.vue'
 import ModelStatus from './components/ModelStatus.vue'
 import ToastHost from './components/ui/ToastHost.vue'
 import { useModelStore } from './stores/model'
 import { useSessionStore } from './stores/session'
+import { theme, toggleTheme } from './lib/theme'
 
 const route = useRoute()
 const session = useSessionStore()
 const model = useModelStore()
 /** 资源没就绪时整页挡在开屏后面，键盘与指针都进不来。 */
 const busy = computed(() => model.state !== 'ready')
-const REPO = 'https://github.com/Lannes4396/zjsnr-equip-find'
 const LINK = 'text-fg-2 underline decoration-line-2 underline-offset-2 hover:text-fg'
-const nav = [{ to: '/', label: '识别' }]
 
 onMounted(() => {
   void session.restore()
@@ -42,29 +41,7 @@ onMounted(() => {
         <span class="hidden rounded-md border border-line px-1.5 py-0.5 text-[11px] tracking-[0.12em] text-fg-3 sm:inline">WSGR</span>
       </RouterLink>
 
-      <nav class="flex shrink-0 items-center gap-0.5 rounded-xl bg-panel-2 p-1">
-        <RouterLink
-          v-for="n in nav"
-          :key="n.to"
-          :to="n.to"
-          class="rounded-lg px-2.5 py-1 text-[13px] whitespace-nowrap transition-colors active:opacity-90 sm:px-3.5 coarse:min-h-9"
-          :class="route.path === n.to ? 'bg-panel text-fg shadow-raise' : 'text-fg-3 hover:text-fg-2'"
-        >
-          {{ n.label }}
-        </RouterLink>
-      </nav>
-
       <div class="ml-auto flex items-center gap-2 sm:gap-3">
-        <a
-          class="hidden size-9 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-panel-2 hover:text-fg-2 sm:grid"
-          :href="REPO"
-          target="_blank"
-          rel="noreferrer"
-          aria-label="在 GitHub 上打开网页仓库"
-          title="网页仓库，点 Star 可以让更多人看到"
-        >
-          <Github class="size-3.5" />
-        </a>
         <RouterLink
           to="/review"
           class="hidden size-9 shrink-0 place-items-center rounded-lg text-[13px] transition-colors hover:bg-panel-2 hover:text-fg-2 active:opacity-90 sm:flex sm:size-auto sm:items-center sm:gap-1.5 sm:px-2 sm:py-1"
@@ -73,6 +50,15 @@ onMounted(() => {
           <PenLine class="size-3.5" />
           <span>标注</span>
         </RouterLink>
+        <button
+          class="grid size-9 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-panel-2 hover:text-fg-2 active:opacity-90"
+          :aria-label="theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'"
+          :title="theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'"
+          @click="toggleTheme()"
+        >
+          <Sun v-if="theme === 'dark'" class="size-4" />
+          <Moon v-else class="size-4" />
+        </button>
         <span class="hidden h-4 w-px bg-line sm:block" />
         <ModelStatus />
       </div>

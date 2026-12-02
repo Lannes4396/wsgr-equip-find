@@ -63,6 +63,11 @@ export const useModelStore = defineStore('model', () => {
     return `${assetBase.value}${m.icons.dir}/${m.icons.prefix}${index}.${ext}`
   }
 
+  function backgroundUrl(kind: 'light' | 'dark'): string | null {
+    const entry = manifest.value?.backgrounds?.[kind]
+    return entry ? `${assetBase.value}${entry.file}` : null
+  }
+
   async function load(): Promise<void> {
     if (state.value === 'ready') return
     if (inflight) return inflight
@@ -137,6 +142,7 @@ export const useModelStore = defineStore('model', () => {
     busy,
     load,
     iconUrl,
+    backgroundUrl,
   }
 })
 

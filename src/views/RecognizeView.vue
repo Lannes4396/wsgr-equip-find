@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
-import { ImagePlus, PanelLeft } from 'lucide-vue-next'
+import { PanelLeft } from 'lucide-vue-next'
 import { usePageBitmap } from '@/composables/pageBitmap'
 import { useToast } from '@/lib/toast'
 import { placePopover } from '@/core/popover'
+import { useModelStore } from '@/stores/model'
 import { useSessionStore } from '@/stores/session'
-import Button from '@/components/ui/Button.vue'
+import { theme } from '@/lib/theme'
 import EquipPicker from '@/components/EquipPicker.vue'
 import ExampleShot from '@/components/ExampleShot.vue'
 import PlayerActions from '@/components/PlayerActions.vue'
@@ -16,6 +17,7 @@ import SlotPopover from '@/components/SlotPopover.vue'
 import StageCanvas from '@/components/StageCanvas.vue'
 
 const session = useSessionStore()
+const model = useModelStore()
 const toast = useToast()
 const bitmap = usePageBitmap(computed(() => session.active?.file ?? null))
 
@@ -79,6 +81,12 @@ const sheetSlot = computed(() => session.slots.find((s) => s.id === cellSheet.va
 const pickerCurrent = computed(() => {
   const slot = session.slots.find((s) => s.id === pickerFor.value)
   return slot?.cell?.index ?? null
+})
+
+/** 首页背景随主题换图，只在空首页可见。 */
+const bgStyle = computed(() => {
+  const url = model.backgroundUrl(theme.value === 'dark' ? 'dark' : 'light')
+  return url ? { backgroundImage: `url("${url}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}
 })
 
 function track(query: string, target: { value: boolean }): void {
@@ -294,7 +302,7 @@ function setStageBox(el: Element | ComponentPublicInstance | null): void {
 }
 
 onMounted(() => {
-  track('(min-width: 1100px)', wide)
+    track('(min-width: 1100px)', wide)
   track('(max-width: 767px)', single)
   track('(min-width: 1400px)', wideList)
 
@@ -317,18 +325,19 @@ onBeforeUnmount(() => {
     <input ref="input" type="file" accept="image/*" class="hidden" @change="onInput" />
 
     <!-- 空首页 -->
-    <div v-if="!session.active" class="grid min-h-0 flex-1 place-items-center overflow-y-auto p-5">
-      <div class="w-full max-w-lg rounded-xl border border-dashed border-line-2 bg-panel p-8 text-center">
+    <div
+      v-if="!session.active"
+      class="grid min-h-0 flex-1 place-items-center overflow-y-auto bg-no-repeat p-5"
+      :style="bgStyle"
+    >
+      <button
+        type="button"
+        class="w-full max-w-lg rounded-xl border border-dashed border-line-2 bg-panel p-8 text-center transition-colors hover:border-accent/40 hover:bg-panel-2/60 focus-visible:ring-2 focus-visible:ring-accent/40"
+        @click="pick"
+      >
         <ExampleShot class="mx-auto mb-5" />
-        <p class="text-[14px] font-medium">把截图拖进来，或选一张</p>
-        <p class="mt-1 text-[12.5px] leading-relaxed text-fg-3">
-          也可以按 Ctrl V 粘贴剪贴板里的截图。检测和分类都在本机跑，图片不上传。
-        </p>
-        <Button variant="default" class="mt-5" @click="pick">
-          <ImagePlus />
-          打开图片
-        </Button>
-      </div>
+        <span class="block text-[14px] font-medium">点击选择图片，或者粘贴/拖入截图</span>
+      </button>
     </div>
 
     <!-- 宽屏：列表 / 画布 / 操作区 -->

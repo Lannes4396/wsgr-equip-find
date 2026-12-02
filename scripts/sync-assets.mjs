@@ -147,6 +147,22 @@ for (const [name, srcPath] of sources) {
   console.log(`${basename(srcPath)} -> ${file}  ${(buf.byteLength / 2 ** 20).toFixed(2)}MB`)
 }
 
+// 首页背景：源图近两兆，按 1920 宽缩一遍再转 WebP；只在空首页用到，不进预下载清单。
+const backgrounds = {}
+for (const [kind, rel] of Object.entries(cfg.backgrounds ?? {})) {
+  let buf
+  try {
+    buf = await sharp(resolve(ROOT, rel)).resize({ width: 1920, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer()
+  } catch {
+    fail(`找不到 ${rel}：首页背景要用它`)
+  }
+  const sha = sha256(buf)
+  const file = `bg-${kind}.${sha.slice(0, 8)}.webp`
+  await writeFile(join(outDir, file), buf)
+  backgrounds[kind] = { file, sha256: sha, bytes: buf.byteLength }
+  console.log(`${basename(rel)} -> ${file}  ${(buf.byteLength / 2 ** 10).toFixed(0)}KB`)
+}
+
 // 图标：把装备缩到 iconSize 居中贴到 plateSize 的星级底图上，再编码成 WebP。
 const plateCache = new Map()
 async function plate(rarity) {
@@ -229,6 +245,7 @@ const manifest = {
   files,
   detect: { classes, names },
   icons: { dir: iconsDir, prefix: cfg.iconPrefix, count: baked.length, bytes: iconBytes, ext: 'webp' },
+  backgrounds,
   generation: {
     ckpt_sha: bin.header.ckpt_sha ?? '',
     rows: bin.header.rows,
@@ -238,6 +255,7 @@ const manifest = {
 manifest.version = createHash('sha256')
   .update(Object.entries(files).map(([k, v]) => `${k}:${v.sha256}`).join('|'))
   .update(`|icons:${iconsDir}`)
+  .update(`|bg:${Object.values(backgrounds).map((b) => b.sha256).join(',')}`)
   .digest('hex')
   .slice(0, 12)
 

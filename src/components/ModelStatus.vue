@@ -7,7 +7,6 @@ import { useModelStore } from '@/stores/model'
 const model = useModelStore()
 const toast = useToast()
 const pct = computed(() => Math.round(model.progress * 100))
-const size = computed(() => (model.totalBytes ? `${(model.totalBytes / 2 ** 20).toFixed(1)}MB` : ''))
 
 /** 窄屏放不下失败原因，点一下用提示条说出来。 */
 function explain(): void {
@@ -36,7 +35,6 @@ onMounted(() => {
       <span class="size-1.5 rounded-full bg-ok shadow-[0_0_6px_var(--color-ok)]" />
       <span class="text-fg-2 sm:hidden">就绪</span>
       <span class="hidden text-fg-2 sm:inline">模型就绪</span>
-      <span class="hidden font-mono text-[11px] text-fg-3 sm:inline">{{ size }}</span>
     </template>
     <template v-else-if="model.state === 'error'">
       <button
