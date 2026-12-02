@@ -10,6 +10,8 @@ import { useModelStore } from './stores/model'
 import { useResourceBundle } from './composables/bundle'
 import { useSessionStore } from './stores/session'
 import { theme, toggleTheme } from './lib/theme'
+import iconDark from './assets/icon-dark.png'
+import iconLight from './assets/icon-light.png'
 
 const route = useRoute()
 const session = useSessionStore()
@@ -31,14 +33,13 @@ onMounted(() => {
       class="flex h-15 shrink-0 items-center gap-4 border-b border-line bg-panel px-4 sm:gap-8 sm:px-6"
     >
       <RouterLink to="/" class="flex shrink-0 items-center gap-3">
-        <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-accent text-white shadow-raise">
-          <svg viewBox="0 0 16 16" class="size-4" fill="currentColor" aria-hidden="true">
-            <rect x="2" y="2" width="5" height="5" rx="1.2" />
-            <rect x="9" y="2" width="5" height="5" rx="1.2" opacity=".55" />
-            <rect x="2" y="9" width="5" height="5" rx="1.2" opacity=".55" />
-            <rect x="9" y="9" width="5" height="5" rx="1.2" />
-          </svg>
-        </span>
+        <img
+          :src="theme === 'dark' ? iconDark : iconLight"
+          alt=""
+          width="128"
+          height="128"
+          class="size-8 shrink-0 rounded-lg"
+        />
         <span class="hidden text-[15px] font-semibold tracking-tight whitespace-nowrap min-[380px]:inline">装备识别</span>
         <span class="hidden rounded-md border border-line px-1.5 py-0.5 text-[11px] tracking-[0.12em] text-fg-3 sm:inline">WSGR</span>
       </RouterLink>

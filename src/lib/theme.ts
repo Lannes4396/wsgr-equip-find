@@ -20,8 +20,12 @@ function systemTheme(): Theme {
 }
 
 function paint(next: Theme): void {
+  const dark = next === 'dark'
   document.documentElement.dataset.theme = next
-  document.querySelector<HTMLMetaElement>('#theme-color')?.setAttribute('content', next === 'dark' ? '#0d1117' : '#f3f5f9')
+  document.querySelector<HTMLMetaElement>('#theme-color')?.setAttribute('content', dark ? '#0d1117' : '#f3f5f9')
+  // 页签图标跟着主题换：两个 link 靠 media 开关，比改 href 少一次请求
+  document.querySelector<HTMLLinkElement>('#icon-light')?.setAttribute('media', dark ? 'not all' : 'all')
+  document.querySelector<HTMLLinkElement>('#icon-dark')?.setAttribute('media', dark ? 'all' : 'not all')
 }
 
 export const theme = ref<Theme>(saved() ?? systemTheme())

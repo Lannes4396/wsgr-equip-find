@@ -25,10 +25,10 @@
         document.querySelector('#theme-color').setAttribute('content', dark ? '#0d1117' : '#f3f5f9')
       })()
     </script>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='8' y='8' width='7' height='7' rx='1.6'/%3E%3Crect x='17' y='8' width='7' height='7' rx='1.6' opacity='.75'/%3E%3Crect x='8' y='17' width='7' height='7' rx='1.6' opacity='.75'/%3E%3Crect x='17' y='17' width='7' height='7' rx='1.6' opacity='.45'/%3E%3C/g%3E%3C/svg%3E"
-    />
+    <!-- 浅色放最后：不支持 media 的浏览器会退回浅色图标 -->
+    <link id="icon-dark" rel="icon" type="image/png" media="(prefers-color-scheme: dark)" href="/src/assets/icon-dark.png" />
+    <link id="icon-light" rel="icon" type="image/png" media="(prefers-color-scheme: light)" href="/src/assets/icon-light.png" />
+    <link rel="apple-touch-icon" href="/src/assets/icon-light.png" />
     <title>WSGR 装备识别器</title>
   </head>
   <body>
