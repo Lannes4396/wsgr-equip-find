@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { Github, Moon, PenLine, Sun } from 'lucide-vue-next'
-import { GAME, MOE, NGA, REPOS, STAR_TIP, WIKI } from './lib/links'
+import { Download, Github, Moon, PenLine, Sun } from 'lucide-vue-next'
+import { GAME, HELPER, MOE, NGA, REPOS, STAR_TIP, WIKI } from './lib/links'
 import BootGate from './components/BootGate.vue'
 import ModelStatus from './components/ModelStatus.vue'
 import ToastHost from './components/ui/ToastHost.vue'
 import { useModelStore } from './stores/model'
+import { useResourceBundle } from './composables/bundle'
 import { useSessionStore } from './stores/session'
 import { theme, toggleTheme } from './lib/theme'
 
@@ -16,6 +17,7 @@ const model = useModelStore()
 /** 资源没就绪时整页挡在开屏后面，键盘与指针都进不来。 */
 const busy = computed(() => model.state !== 'ready')
 const LINK = 'text-fg-2 underline decoration-line-2 underline-offset-2 hover:text-fg'
+const bundle = useResourceBundle()
 
 onMounted(() => {
   void session.restore()
@@ -61,6 +63,17 @@ onMounted(() => {
         </button>
         <span class="hidden h-4 w-px bg-line sm:block" />
         <ModelStatus />
+        <button
+          v-if="model.state === 'ready'"
+          class="inline-flex h-9 min-w-9 shrink-0 items-center justify-center rounded-lg px-2 text-fg-3 transition-colors hover:bg-panel-2 hover:text-fg-2 active:opacity-90 disabled:opacity-60"
+          :aria-label="bundle.state.working ? `正在打包资源 ${bundle.state.done}/${bundle.state.total}` : '下载资源包'"
+          :title="bundle.state.working ? '正在打包资源，稍候会开始下载' : '把 manifest 引用的全部资源打成一个 zip，不含 onnxruntime'"
+          :disabled="bundle.state.working"
+          @click="bundle.start()"
+        >
+          <span v-if="bundle.state.working" class="text-[11px] tabular-nums">{{ bundle.state.done }}/{{ bundle.state.total }}</span>
+          <Download v-else class="size-4" />
+        </button>
       </div>
     </header>
 
@@ -83,9 +96,9 @@ onMounted(() => {
             target="_blank"
             rel="noopener"
             >幻萌网络</a
-          >，网页为免费分享的辅助工具，与幻萌网络无从属或合作关系。
+          >，网页为免费分享的辅助工具，与幻萌网络无从属或合作关系。感谢战舰少女R装备识别助手作者<a :class="LINK" :href="HELPER" target="_blank" rel="noopener">Q门的八代</a>提供的帮助。
         </p>
-        <nav class="ml-auto flex shrink-0 items-center gap-4">
+        <nav class="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-1">
           <a
             v-for="repo in REPOS"
             :key="repo.href"

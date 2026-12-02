@@ -143,6 +143,8 @@ export const useModelStore = defineStore('model', () => {
     load,
     iconUrl,
     backgroundUrl,
+    assetBase,
+    manifestUrl: MANIFEST_URL,
   }
 })
 
