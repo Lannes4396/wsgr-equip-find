@@ -1,6 +1,6 @@
 # WSGR Equipment Finder — 战舰少女R装备识别器
 
-战舰少女R装备识别器————网页版：模型训练见[equip-find-model](https://github.com/Lannes4396/equip-find-model)，本仓库只调用 ONNX 模型，部署为静态网页。
+战舰少女R装备识别器———网页版：模型训练见[equip-find-model](https://github.com/Lannes4396/equip-find-model)，本仓库只调用 ONNX 模型，部署为静态网页。
 
 ---
 
@@ -10,9 +10,9 @@ Node.js 20 及以上，依赖见 `package.json`。
 
 ## 2. 资源
 
-模型、检索库、图标与 ORT 运行时体积大且随版本更新，不随仓库分发，托管在任意可公开访问的静态存储上。
+模型、检索库、图标与 ORT 体积大且随版本更新，不随仓库分发，前端依赖 `manifest.json`，启动时加载并校验资源。
 
-前端只依赖 `manifest.json`（含各文件的 URL、size 与 sha256），启动时按它加载并校验。托管在对象存储、静态站点或部署分支上都可以，只要 manifest 与资源支持 CORS。
+可托管在对象存储、静态站点或部署分支，需要 manifest 与资源支持 CORS。网页提供模型、检索库、图标的下载（不含ORT）。
 
 ## 3. 配置
 
@@ -26,23 +26,26 @@ Node.js 20 及以上，依赖见 `package.json`。
 ## 4. 开发
 
 ```bash
-npm run sync     # 把资源同步到 public/assets，开发可见
-npm run dev      # 本地开发，读 public/assets 里那一份
+npm run sync     # 将资源同步到 public/assets
+npm run dev      # 本地开发
 npm run build    # 类型检查 + 构建
 npm run test     # 单元测试
 ```
 
-开发环境不读远端：`dev` 把 `public/assets` 挂在 `/assets/` 下，改完训练产物跑一次 `sync` 就生效，不需要先发布。要确认线上那一份，用 `npm run build && npm run preview`，或设 `VITE_MANIFEST_DEV=1` 后起 `dev`。
-
 ## 5. 资源同步与发布
 
 ```bash
-npm run sync     # 从训练产物、图标、星级底图生成带 sha256 的资产与 manifest
+npm run sync     # 生成带 sha256 的资产与 manifest
 npm run publish  # 上传到 R2，最后覆盖 manifest
 ```
-
-`sync` 读 `assets.config.json` 里的来源目录，产物写进 `public/assets/`，写之前清空这个目录，所以它始终只含 manifest 引用的那一套；`publish` 是仓库自带的一份 Cloudflare R2 实现，换成其他托管方式时，`sync` 产出的文件列表照样适用，前端不用改。
 
 ## 6. 部署
 
 构建产物可以部署到任意静态托管。
+
+## 7. 数据与许可
+
+装备数据和贴图来自于舰R百科，战利品兑换指南来自于NGA论坛。舰R百科的文本按 **CC BY-NC-SA**（署名-非商业性使用-相同方式共享）使用，`equip.json` 属于其衍生数据，转载时须署名 <https://www.zjsnrwiki.com/wiki>、以相同方式共享、不得商用。
+
+- 《战舰少女R》的名称与美术资源版权归幻萌网络。本项目为免费分享的辅助工具，与幻萌网络无从属或合作关系。
+
