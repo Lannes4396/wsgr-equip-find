@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import * as ort from 'onnxruntime-web/wasm'
 import { cellTensor, CLASSIFY_SIZE, CAND_LIMIT } from '../core/classify'
-import { DETECT_CONF, DETECT_IOU, decode, nms } from '../core/detect'
+import { DETECT_CONF, DETECT_IOU, decode, mergeSameCell, nms } from '../core/detect'
 import { parseLibrary, type Library } from '../core/library'
 import { pickCandidates, topK } from '../core/match'
 import { orderBoxes } from '../core/order'
@@ -114,7 +114,9 @@ async function detectPage(
     }
     notify({ phase: 'detect', done: i + 1, total: tiles.length })
   }
-  return nms(all, DETECT_IOU)
+  // 先合掉同一格被切块切出来的重复，再按分数去重：半框与完整框 IoU 只有 0.6 上下，
+  // 单靠分数会留下半框、删掉完整框。
+  return nms(mergeSameCell(all), DETECT_IOU)
 }
 
 function cropTensor(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decode, keepBySize, nms } from '../src/core/detect'
+import { decode, keepBySize, mergeSameCell, nms } from '../src/core/detect'
 import { parseLibrary } from '../src/core/library'
 import { CAND_MIN } from '../src/core/classify'
 import { pickCandidates, similarSlots, topK } from '../src/core/match'
@@ -103,6 +103,29 @@ describe('nms', () => {
     const kept = nms([box(0, 0, 76, 76, 0.6), box(0, 0, 76, 76, 0.3)], 0.2)
     expect(kept).toHaveLength(1)
     expect(kept[0].score).toBeCloseTo(0.6)
+  })
+})
+
+describe('mergeSameCell', () => {
+  it('半框与完整框合成一个：留完整几何，取较高分数', () => {
+    const half = box(1212.7, 591.3, 1291.3, 639.7, 0.9629)
+    const full = box(1213.2, 591.1, 1291.3, 668.9, 0.9609)
+    const kept = mergeSameCell([half, full])
+    expect(kept).toHaveLength(1)
+    expect(kept[0].y1).toBeCloseTo(668.9)
+    expect(kept[0].score).toBeCloseTo(0.9629)
+  })
+
+  it('四条边都对齐的重复框也合并，分数取高', () => {
+    const kept = mergeSameCell([box(0, 0, 76, 76, 0.4), box(1, 1, 77, 77, 0.9)])
+    expect(kept).toHaveLength(1)
+    expect(kept[0].score).toBeCloseTo(0.9)
+    expect(kept[0].x0).toBeCloseTo(0)
+  })
+
+  it('相邻两格只有两条边对齐，不合并', () => {
+    const kept = mergeSameCell([box(0, 0, 76, 76), box(60, 0, 136, 76)])
+    expect(kept).toHaveLength(2)
   })
 })
 
