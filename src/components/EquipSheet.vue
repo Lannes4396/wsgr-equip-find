@@ -52,6 +52,14 @@ const kind = computed(() => typeName(record.value, model.equipMeta?.types ?? {})
 const sections = computed(() =>
   detailSections(record.value, model.equipMeta?.tiers ?? {}, model.equipMeta?.statOrder ?? []),
 )
+
+/** 属性行是「字段 值」，拆开才好在同一行里区分字段名与数值。 */
+function partsOf(lines: string[]): Array<{ label: string; text: string }> {
+  return lines.map((line) => {
+    const at = line.indexOf(' ')
+    return at < 0 ? { label: line, text: '' } : { label: line.slice(0, at), text: line.slice(at + 1) }
+  })
+}
 </script>
 
 <template>
@@ -118,12 +126,23 @@ const sections = computed(() =>
       </div>
     </div>
 
-    <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+    <div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
       <p v-if="record?.intro" class="text-[12.5px] leading-relaxed text-fg-3">{{ record.intro }}</p>
 
-      <section v-for="section in sections" :key="section.title" class="space-y-1">
-        <p class="text-[12px] font-medium tracking-wide text-fg-3">{{ section.title }}</p>
-        <ul class="space-y-1">
+      <!-- 每段占一行：属性拆成小块横排；获取方式是一条条来源，仍按条列出才好扫。 -->
+      <section v-for="section in sections" :key="section.title" class="flex items-start gap-2">
+        <span class="w-[56px] shrink-0 pt-px text-[12px] text-fg-3">{{ section.title }}</span>
+        <div v-if="section.title === '装备属性'" class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1">
+          <span
+            v-for="(part, i) in partsOf(section.lines)"
+            :key="i"
+            class="shrink-0 rounded bg-panel-2 px-1.5 py-px ring-1 ring-line ring-inset"
+          >
+            <span class="text-[12px] text-fg-3">{{ part.label }}</span>
+            <span class="ml-1 text-[13px] font-medium text-fg">{{ part.text }}</span>
+          </span>
+        </div>
+        <ul v-else-if="section.title === '获取方式'" class="flex min-w-0 flex-1 flex-col gap-1">
           <li
             v-for="(line, i) in section.lines"
             :key="i"
@@ -132,6 +151,7 @@ const sections = computed(() =>
             {{ line }}
           </li>
         </ul>
+        <span v-else class="min-w-0 text-[13px] leading-5 text-fg-2">{{ section.lines.join('；') }}</span>
       </section>
 
       <p v-if="record && !sections.length" class="text-[13px] text-fg-3">图鉴里没有这件装备的属性资料。</p>

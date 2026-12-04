@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { hitTest, resizeBox, type Corner } from '@/core/edit'
-import type { Box, Slot } from '@/core/types'
+import type { Box, Frame, Slot } from '@/core/types'
 
 const props = withDefaults(
   defineProps<{
@@ -70,8 +70,17 @@ let drag: { id: string; corner: Corner; start: { x: number; y: number }; origin:
 let pending: Box | null = null
 let press: { x: number; y: number } | null = null
 
+/** 按下的触点，用来判双指：两个点就是缩放加平移。 */
+const pointers = new Map<number, { x: number; y: number }>()
+let pinch: { dist: number; mid: { x: number; y: number }; factor: number; offset: { x: number; y: number } } | null = null
+/** 触摸单指的这一次按下：挪开了就是平移画布，没挪开就是点一下选中。 */
+let pan: { start: { x: number; y: number }; origin: { x: number; y: number }; moved: boolean } | null = null
+
 const MIN_DRAW = 6
 const MIN_SIDE = 4
+const TAP_SLOP = 6
+const MIN_ZOOM = 0.05
+const MAX_ZOOM = 8
 
 const cursor = computed(() => {
   if (hoverId.value) return props.mode === 'edit' ? 'move' : 'pointer'
@@ -215,6 +224,10 @@ function render(): void {
   g.restore()
 }
 
+function middle(a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number } {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
+
 function fit(): void {
   const img = props.bitmap
   const { w, h } = view.value
@@ -258,36 +271,93 @@ function cornerAt(b: Box, x: number, y: number, pad: number): Corner {
   return 'move'
 }
 
-function onPointerDown(ev: PointerEvent): void {
-  if (!props.bitmap || ev.button !== 0) return
-  const p = toImage(localPoint(ev))
-  canvas.value?.setPointerCapture(ev.pointerId)
-  ev.preventDefault()
+/** 点一下：命中格子就选中它，没命中就落到船、再落到空白。 */
+function choose(p: { x: number; y: number }): Frame | null {
   const hit = hitTest(props.slots, p.x, p.y, 6 / factor.value)
   if (hit) {
     emit('select', hit.id)
-    if (props.mode === 'edit') {
-      drag = {
-        id: hit.id,
-        corner: cornerAt(hit.box, p.x, p.y, 8 / factor.value),
-        start: p,
-        origin: { ...hit.box },
-        moved: false,
-      }
-    }
-    return
+    return hit
   }
-  press = p
   const ship = props.ships.find(
     (s) => p.x >= s.rect.x0 && p.x <= s.rect.x1 && p.y >= s.rect.y0 && p.y <= s.rect.y1,
   )
   if (ship) emit('selectShip', ship.key)
   else emit('blank')
+  return null
+}
+
+function onPointerDown(ev: PointerEvent): void {
+  if (!props.bitmap || ev.button !== 0) return
+  const screen = localPoint(ev)
+  pointers.set(ev.pointerId, screen)
+  canvas.value?.setPointerCapture(ev.pointerId)
+  ev.preventDefault()
+  if (pointers.size === 2) {
+    // 第二根手指落下就转成缩放、平移：正在拖的框按当前位置停住，不再跟着走。
+    drag = null
+    press = null
+    pending = null
+    pan = null
+    const [a, b] = [...pointers.values()]
+    pinch = {
+      dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      mid: middle(a, b),
+      factor: factor.value,
+      offset: { ...offset.value },
+    }
+    render()
+    return
+  }
+  if (pointers.size > 2) return
+  const p = toImage(screen)
+  if (ev.pointerType !== 'mouse') {
+    // 触摸的单指只平移画布；抬手时没挪开才算点中了一格。
+    pan = { start: screen, origin: { ...offset.value }, moved: false }
+    return
+  }
+  const hit = choose(p)
+  if (!hit) {
+    press = p
+    return
+  }
+  if (props.mode === 'edit') {
+    drag = {
+      id: hit.id,
+      corner: cornerAt(hit.box, p.x, p.y, 8 / factor.value),
+      start: p,
+      origin: { ...hit.box },
+      moved: false,
+    }
+  }
 }
 
 function onPointerMove(ev: PointerEvent): void {
   if (!props.bitmap) return
-  const p = toImage(localPoint(ev))
+  const screen = localPoint(ev)
+  if (pointers.has(ev.pointerId)) pointers.set(ev.pointerId, screen)
+  if (pinch && pointers.size >= 2) {
+    const [a, b] = [...pointers.values()]
+    const k = Math.min(MAX_ZOOM / pinch.factor, Math.max(MIN_ZOOM / pinch.factor, Math.hypot(a.x - b.x, a.y - b.y) / pinch.dist))
+    const mid = middle(a, b)
+    // 起点中点下的那张图跟着中点走，同时按两指间距缩放
+    offset.value = {
+      x: mid.x - (pinch.mid.x - pinch.offset.x) * k,
+      y: mid.y - (pinch.mid.y - pinch.offset.y) * k,
+    }
+    factor.value = pinch.factor * k
+    render()
+    return
+  }
+  if (pan && ev.pointerType !== 'mouse') {
+    const dx = screen.x - pan.start.x
+    const dy = screen.y - pan.start.y
+    if (!pan.moved && Math.hypot(dx, dy) < TAP_SLOP) return
+    pan.moved = true
+    offset.value = { x: pan.origin.x + dx, y: pan.origin.y + dy }
+    render()
+    return
+  }
+  const p = toImage(screen)
   if (drag) {
     if (!drag.moved) {
       drag.moved = true
@@ -332,9 +402,17 @@ function onPointerMove(ev: PointerEvent): void {
 }
 
 function onPointerUp(ev?: PointerEvent): void {
-  if (ev) canvas.value?.releasePointerCapture(ev.pointerId)
+  if (ev) {
+    pointers.delete(ev.pointerId)
+    canvas.value?.releasePointerCapture(ev.pointerId)
+  }
+  if (pointers.size < 2) pinch = null
+  const tapped = pan && !pan.moved ? ev : null
+  pan = null
   drag = null
   press = null
+  // 触摸抬手且没挪开：这一下是点击，按命中结果选中。
+  if (tapped) choose(toImage(localPoint(tapped)))
   if (pending) {
     const r = pending
     pending = null
@@ -364,7 +442,11 @@ onMounted(() => {
   if (host.value) observer.observe(host.value)
 })
 
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  pointers.clear()
+  pinch = null
+})
 
 watch(
   () => props.bitmap,
