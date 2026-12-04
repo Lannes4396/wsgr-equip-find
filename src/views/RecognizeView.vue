@@ -5,9 +5,8 @@ import { PanelLeft } from 'lucide-vue-next'
 import { usePageBitmap } from '@/composables/pageBitmap'
 import { useToast } from '@/lib/toast'
 import { placePopover } from '@/core/popover'
-import { useModelStore } from '@/stores/model'
 import { useSessionStore } from '@/stores/session'
-import { theme } from '@/lib/theme'
+import { backdrop } from '@/lib/backdrop'
 import EquipPicker from '@/components/EquipPicker.vue'
 import ExampleShot from '@/components/ExampleShot.vue'
 import PlayerActions from '@/components/PlayerActions.vue'
@@ -17,7 +16,6 @@ import SlotPopover from '@/components/SlotPopover.vue'
 import StageCanvas from '@/components/StageCanvas.vue'
 
 const session = useSessionStore()
-const model = useModelStore()
 const toast = useToast()
 const bitmap = usePageBitmap(computed(() => session.active?.file ?? null))
 
@@ -81,12 +79,6 @@ const sheetSlot = computed(() => session.slots.find((s) => s.id === cellSheet.va
 const pickerCurrent = computed(() => {
   const slot = session.slots.find((s) => s.id === pickerFor.value)
   return slot?.cell?.index ?? null
-})
-
-/** 首页背景随主题换图，只在空首页可见。 */
-const bgStyle = computed(() => {
-  const url = model.backgroundUrl(theme.value === 'dark' ? 'dark' : 'light')
-  return url ? { backgroundImage: `url("${url}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}
 })
 
 function track(query: string, target: { value: boolean }): void {
@@ -328,7 +320,7 @@ onBeforeUnmount(() => {
     <div
       v-if="!session.active"
       class="grid min-h-0 flex-1 place-items-center overflow-y-auto bg-no-repeat p-5"
-      :style="bgStyle"
+      :style="backdrop"
     >
       <button
         type="button"

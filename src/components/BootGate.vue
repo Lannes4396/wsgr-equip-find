@@ -2,6 +2,10 @@
 import { computed } from 'vue'
 import { Loader2, RotateCw, TriangleAlert } from 'lucide-vue-next'
 import { useModelStore } from '@/stores/model'
+import { backdrop } from '@/lib/backdrop'
+import { theme } from '@/lib/theme'
+import iconDark from '@/assets/icon-dark.png'
+import iconLight from '@/assets/icon-light.png'
 
 const model = useModelStore()
 const pct = computed(() => Math.round(model.progress * 100))
@@ -12,21 +16,21 @@ const size = computed(() => (model.totalBytes ? (model.totalBytes / 2 ** 20).toF
   <Transition name="gate">
     <div
       v-if="model.state !== 'ready'"
-      class="fixed inset-0 z-60 flex items-center justify-center bg-bg px-6"
+      class="fixed inset-0 z-60 flex items-center justify-center bg-bg bg-no-repeat px-6"
+      :style="backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="boot-title"
     >
-      <div class="w-full max-w-95">
+      <div class="w-full max-w-95 rounded-2xl border border-line bg-panel p-6 shadow-raise">
         <div class="flex items-center gap-3">
-          <span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent text-white shadow-raise">
-            <svg viewBox="0 0 16 16" class="size-5" fill="currentColor" aria-hidden="true">
-              <rect x="2" y="2" width="5" height="5" rx="1.2" />
-              <rect x="9" y="2" width="5" height="5" rx="1.2" opacity=".55" />
-              <rect x="2" y="9" width="5" height="5" rx="1.2" opacity=".55" />
-              <rect x="9" y="9" width="5" height="5" rx="1.2" />
-            </svg>
-          </span>
+          <img
+            :src="theme === 'dark' ? iconDark : iconLight"
+            alt=""
+            width="128"
+            height="128"
+            class="size-11 shrink-0 rounded-2xl"
+          />
           <h1 id="boot-title" class="text-[19px] font-semibold tracking-tight">装备识别</h1>
         </div>
 

@@ -12,7 +12,6 @@ export interface Manifest {
   files: Record<AssetName, AssetEntry>
   detect?: { classes: number; names: Record<string, string> }
   icons?: { dir: string; prefix: string; count: number; bytes?: number; ext?: string }
-  backgrounds?: Record<string, AssetEntry>
   generation?: { ckpt_sha?: string; bin_sha256?: string; rows: number; dim: number }
 }
 

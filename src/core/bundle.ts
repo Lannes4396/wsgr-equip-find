@@ -28,9 +28,6 @@ export function bundlePlan(manifest: Manifest, options: BundlePlanOptions): Bund
     if (name === 'ort') continue
     files.push({ path: entry.file, url: new URL(entry.file, options.base).href, bytes: entry.bytes, required: true })
   }
-  for (const entry of Object.values(manifest.backgrounds ?? {})) {
-    files.push({ path: entry.file, url: new URL(entry.file, options.base).href, bytes: entry.bytes, required: false })
-  }
   const icons = manifest.icons
   if (icons) {
     for (const index of options.indices) {

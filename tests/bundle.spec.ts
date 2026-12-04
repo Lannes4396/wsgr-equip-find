@@ -14,7 +14,6 @@ const manifest: Manifest = {
     ort: entry('ort.4b884c20.wasm', 5000),
   },
   icons: { dir: 'icons-efe13b9c', prefix: 'equip_large_', count: 3, ext: 'webp' },
-  backgrounds: { light: entry('bg-light.c75889c1.webp', 600), dark: entry('bg-dark.38d6ec44.webp', 700) },
 }
 
 const options = { base: 'https://cdn.example.com/assets/', manifestUrl: 'https://cdn.example.com/assets/manifest.json', indices: [1, 2, -1] }
@@ -36,25 +35,17 @@ describe('bundlePlan', () => {
     expect(files.some((f) => f.path.includes('ort'))).toBe(false)
   })
 
-  it('背景图进包但不算必需', () => {
-    expect(byPath.get('bg-night')).toBeUndefined()
-    expect(byPath.get('bg-dark.38d6ec44.webp')).toMatchObject({
-      url: 'https://cdn.example.com/assets/bg-dark.38d6ec44.webp',
-      required: false,
-    })
-  })
-
   it('图标按 dir/prefix+编号+扩展名 拼路径，缺一张不影响成包', () => {
     expect(byPath.get('icons-efe13b9c/equip_large_-1.webp')).toMatchObject({
       url: 'https://cdn.example.com/assets/icons-efe13b9c/equip_large_-1.webp',
       required: false,
     })
     expect(byPath.has('icons-efe13b9c/equip_large_2.webp')).toBe(true)
-    expect(files.length).toBe(1 + 4 + 2 + 3)
+    expect(files.length).toBe(1 + 4 + 3)
   })
 
   it('没有图标清单时只打文件', () => {
-    const plain = bundlePlan({ ...manifest, icons: undefined, backgrounds: undefined }, options)
+    const plain = bundlePlan({ ...manifest, icons: undefined }, options)
     expect(plain.map((f) => f.path)).toEqual([
       'manifest.json',
       'detect.851953cf.onnx',
