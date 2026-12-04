@@ -2,12 +2,14 @@ import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { clampBox, dropCell, keepCells } from '@/core/edit'
 import { keepBySize } from '@/core/detect'
+import { looksHeic } from '@/core/image'
 import { layoutBoxes } from '@/core/layout'
 import { SPECIAL_SLOTS } from '@/core/library'
 import { groupShips } from '@/core/ships'
 import { pageSlots, pickCell } from '@/core/slots'
 import type { Box, Edits, Frame, FrameId, PageModel, Slot } from '@/core/types'
 import { loadPages, requestPersistent, savePages, type PageScope, type StoredPage } from '@/platform/store'
+import { heicToBlob } from '@/platform/heic'
 import type { RecognizeProgress } from '@/workers/protocol'
 import { InferClient } from '@/workers/client'
 import { useModelStore } from './model'
@@ -43,12 +45,7 @@ function messageOf(e: unknown): string {
 }
 
 async function decode(file: File): Promise<ImageBitmap> {
-  let bitmap: ImageBitmap
-  try {
-    bitmap = await createImageBitmap(file)
-  } catch {
-    throw new Error(`「${file.name}」打不开，可能是不支持的格式（例如 HEIC），换成 PNG 或 JPG 截图`)
-  }
+  const bitmap = await bitmapOf(file)
   if (bitmap.width > MAX_SIDE || bitmap.height > MAX_SIDE || bitmap.width * bitmap.height > MAX_PIXELS) {
     bitmap.close()
     throw new Error(
@@ -56,6 +53,20 @@ async function decode(file: File): Promise<ImageBitmap> {
     )
   }
   return bitmap
+}
+
+/** HEIC 只有 iPhone 相册的原图才会出现，其他格式仍然交给浏览器自己解。 */
+async function bitmapOf(file: File): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file)
+  } catch {
+    if (!looksHeic(file)) throw new Error(`「${file.name}」打不开，换成 PNG 或 JPG 截图`)
+  }
+  try {
+    return await createImageBitmap(await heicToBlob(file))
+  } catch {
+    throw new Error(`「${file.name}」是 HEIC，但解不开；换成 PNG 或 JPG 再试`)
+  }
 }
 
 /**

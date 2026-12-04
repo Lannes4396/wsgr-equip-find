@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decode, keepBySize, mergeSameCell, nms } from '../src/core/detect'
+import { looksHeic } from '../src/core/image'
 import { parseLibrary } from '../src/core/library'
 import { CAND_MIN } from '../src/core/classify'
 import { pickCandidates, similarSlots, topK } from '../src/core/match'
@@ -367,5 +368,19 @@ describe('keepBySize', () => {
 
   it('只有一个格子时不筛', () => {
     expect(keepBySize([box(0, 0, 200, 30)])).toHaveLength(1)
+  })
+})
+
+describe('looksHeic', () => {
+  it('扩展名和 MIME 都认，大小写无关', () => {
+    expect(looksHeic({ name: 'IMG_0001.HEIC', type: '' })).toBe(true)
+    expect(looksHeic({ name: 'a.heif', type: 'image/heif' })).toBe(true)
+    expect(looksHeic({ name: 'a.heic', type: 'image/heic' })).toBe(true)
+  })
+
+  it('PNG 和 JPG 不算 HEIC', () => {
+    expect(looksHeic({ name: 'shot.png', type: 'image/png' })).toBe(false)
+    expect(looksHeic({ name: 'IMG_0001.jpg', type: 'image/jpeg' })).toBe(false)
+    expect(looksHeic({ name: 'heic.png', type: 'image/png' })).toBe(false)
   })
 })
