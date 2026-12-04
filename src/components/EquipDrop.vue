@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { BookOpen, Check } from 'lucide-vue-next'
 import type { Candidate } from '@/core/types'
 import EquipIcon from './EquipIcon.vue'
 
 const props = defineProps<{
-  /** 往上还是往下弹，由调用方按触发按钮离视口底部的距离定；面板自己不做定位计算。 */
+  /** 往上还是往下弹，只在贴父元素排的时候用。 */
   side?: 'top' | 'bottom'
-  /** 视口坐标。给了就按它 fixed 定位（标注页的格子不在定位容器里），否则贴着父元素排。 */
-  at?: { left: number; top: number; up?: boolean } | null
+  /**
+   * 触发按钮。给了就按它的视口位置 fixed 定位，并在滚动、缩放后重新量：
+   * 标注页的格子不在同一个定位容器里，只能走这条路。
+   */
+  anchor?: HTMLElement | null
   candidates: Candidate[]
   current?: number | null
 }>()
@@ -20,6 +23,8 @@ const emit = defineEmits<{
 }>()
 
 const panel = ref<HTMLElement | null>(null)
+const WIDTH = 320
+const pos = ref<{ left: number; top: number; up: boolean } | null>(null)
 const listEl = ref<HTMLElement | null>(null)
 const active = ref(0)
 
@@ -28,6 +33,32 @@ const items = computed(() => props.candidates.length + 1)
 function move(step: number): void {
   active.value = (active.value + step + items.value) % items.value
 }
+
+/** 面板是 fixed 的，量一次不跟着滚动就会飘走，所以滚动、缩放后都重量一次。 */
+function measure(): void {
+  const anchor = props.anchor
+  if (!anchor) return
+  const r = anchor.getBoundingClientRect()
+  const up = window.innerHeight - r.bottom < 340
+  pos.value = {
+    left: Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - WIDTH - 8)),
+    top: up ? r.top - 6 : r.bottom + 6,
+    up,
+  }
+}
+
+watch(() => props.anchor, measure)
+
+const panelStyle = computed<CSSProperties | undefined>(() => {
+  if (!props.anchor) return undefined
+  const p = pos.value
+  return {
+    left: `${p?.left ?? 0}px`,
+    top: `${p?.top ?? 0}px`,
+    transform: p?.up ? 'translateY(-100%)' : undefined,
+    visibility: p ? 'visible' : 'hidden',
+  }
+})
 
 function choose(index = active.value): void {
   if (index >= props.candidates.length) emit('browse')
@@ -52,12 +83,14 @@ function onKey(ev: KeyboardEvent): void {
   }
 }
 
-/** 点心外面就收起。触发按钮是面板的兄弟节点，一并算在里面。 */
+/** 点心外面就收起。触发按钮本身不算外面——点它还是开着的。 */
 function onOutside(ev: PointerEvent): void {
   const target = ev.target as Node | null
   if (!target) return
   if (panel.value?.contains(target)) return
-  if (panel.value?.parentElement?.contains(target)) return
+  const anchor = props.anchor
+  // 贴父元素排的时候，父元素里那圈（按钮、角标）都算里面；fixed 排的时候只看触发按钮。
+  if (anchor ? anchor.contains(target) : panel.value?.parentElement?.contains(target)) return
   emit('close')
 }
 
@@ -67,12 +100,17 @@ onMounted(async () => {
     props.candidates.findIndex((c) => c.index === props.current),
   )
   window.addEventListener('pointerdown', onOutside, true)
+  window.addEventListener('scroll', measure, true)
+  window.addEventListener('resize', measure)
+  measure()
   await nextTick()
   panel.value?.focus()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', onOutside, true)
+  window.removeEventListener('scroll', measure, true)
+  window.removeEventListener('resize', measure)
 })
 
 /** 键盘一路按下去时，当前项自己滚进视野，不靠鼠标。 */
@@ -85,12 +123,8 @@ watch(active, (i) => {
   <div
     ref="panel"
     class="z-40 flex w-[320px] flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-raise outline-none"
-    :class="at ? 'fixed' : ['absolute left-0', side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5']"
-    :style="
-      at
-        ? { left: `${at.left}px`, top: `${at.top}px`, transform: at.up ? 'translateY(-100%)' : undefined }
-        : undefined
-    "
+    :class="anchor ? 'fixed' : ['absolute left-0', side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5']"
+    :style="panelStyle"
     role="listbox"
     tabindex="-1"
     aria-label="换成这件装备"

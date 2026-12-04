@@ -41,12 +41,8 @@ const input = ref<HTMLInputElement | null>(null)
 const folder = ref<HTMLInputElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 const collapsed = ref(new Set<string>())
-const drop = ref<{
-  pageId: string
-  id: FrameId
-  el: HTMLElement
-  at: { left: number; top: number; up: boolean }
-} | null>(null)
+/** 面板挂在页面根部、按触发按钮的视口位置 fixed 定位，所以这里只留按钮本身。 */
+const drop = ref<{ pageId: string; id: FrameId; el: HTMLElement } | null>(null)
 const pickerFor = ref<{ pageId: string; id: FrameId } | null>(null)
 /** 列表不再靠点击选中：指到哪一行，哪一行就是选中的框。 */
 function hoverRow(id: FrameId): void {
@@ -181,23 +177,9 @@ function resetAll(): void {
   session.resetEdits()
 }
 
-const DROP_W = 320
-
 function openCell(e: MouseEvent, pageId: string, slot: Slot): void {
   if (session.activeId !== pageId) session.selectPage(pageId)
-  const el = e.currentTarget as HTMLElement
-  const r = el.getBoundingClientRect()
-  const up = window.innerHeight - r.bottom < 340
-  drop.value = {
-    pageId,
-    id: slot.id,
-    el,
-    at: {
-      left: Math.min(Math.max(8, r.left), window.innerWidth - DROP_W - 8),
-      top: up ? r.top - 6 : r.bottom + 6,
-      up,
-    },
-  }
+  drop.value = { pageId, id: slot.id, el: e.currentTarget as HTMLElement }
 }
 
 function pickCell(index: number): void {
@@ -506,7 +488,7 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
 
     <EquipDrop
       v-if="drop"
-      :at="drop.at"
+      :anchor="drop.el"
       :candidates="dropCandidates"
       :current="dropCurrent"
       @pick="pickCell"
