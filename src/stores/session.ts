@@ -529,25 +529,23 @@ function createSession(scope: PageScope) {
       const good: PageModel[] = []
       let bad = 0
       for (const row of rows) {
-        const file = new File([row.blob], row.name, { type: row.type })
-        try {
-          const bitmap = await createImageBitmap(file)
-          good.push({
-            id: row.id,
-            file,
-            width: bitmap.width,
-            height: bitmap.height,
-            detect: row.detect,
-            layout: row.layout,
-            edits: row.edits,
-          })
-          bitmap.close()
-        } catch {
+        // 尺寸存在记录里，不必为了拿宽高把每张图都解码一遍：几十页时启动会卡在这一步。
+        if (!row.blob.size) {
           bad += 1
+          continue
         }
+        good.push({
+          id: row.id,
+          file: new File([row.blob], row.name, { type: row.type }),
+          width: row.width,
+          height: row.height,
+          detect: row.detect,
+          layout: row.layout,
+          edits: row.edits,
+        })
       }
       if (bad) {
-        restoreWarning.value = `有 ${bad} 页本机数据读不出来（图片已损坏），已从这台设备清除`
+        restoreWarning.value = `有 ${bad} 页的图片没存下来，已从这台设备清除`
         await savePages(good.map(toStored), scope)
       }
       syncCounters(good)

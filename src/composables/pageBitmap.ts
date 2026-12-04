@@ -10,7 +10,13 @@ export function usePageBitmap(file: Ref<File | null> | ComputedRef<File | null>)
       bitmap.value = null
       old?.close()
       if (!f) return
-      const bmp = await createImageBitmap(f)
+      let bmp: ImageBitmap
+      try {
+        bmp = await createImageBitmap(f)
+      } catch {
+        // 本机存下来的图可能已经坏了：画布留空，让用户重新拖一次图，不要把整页带崩。
+        return
+      }
       if (file.value === f) bitmap.value = bmp
       else bmp.close()
     },

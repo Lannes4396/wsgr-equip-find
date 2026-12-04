@@ -42,7 +42,12 @@ function draw(): void {
 }
 
 onMounted(async () => {
-  bitmap = await createImageBitmap(props.file)
+  try {
+    bitmap = await createImageBitmap(props.file)
+  } catch {
+    // 图存坏了就留一个空缩略图，列表照常可用。
+    return
+  }
   if (!alive) {
     bitmap.close()
     return
