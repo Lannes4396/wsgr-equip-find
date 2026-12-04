@@ -7,9 +7,9 @@ const props = defineProps<{ type?: string }>()
 const TONES: Array<[RegExp, string]> = [
   [/主炮|副炮/, 'bg-warn/12 text-warn ring-warn/30'],
   [/鱼雷/, 'bg-ok/12 text-ok ring-ok/30'],
-  [/战斗机|轰炸机|侦察机/, 'bg-cls0/12 text-cls0 ring-cls0/30'],
+  [/战斗机|轰炸机|侦察机/, 'bg-ink-blue/12 text-ink-blue ring-ink-blue/30'],
   [/防空/, 'bg-ok/12 text-ok ring-ok/30'],
-  [/雷达|声纳/, 'bg-cls2/12 text-cls2 ring-cls2/30'],
+  [/雷达|声纳/, 'bg-ink-violet/12 text-ink-violet ring-ink-violet/30'],
   [/导弹|发射器/, 'bg-danger/12 text-danger ring-danger/30'],
   [/反潜|强化部件|炮弹|修理/, 'bg-panel-3 text-fg-2 ring-line'],
 ]

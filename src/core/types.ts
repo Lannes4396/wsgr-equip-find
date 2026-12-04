@@ -21,7 +21,6 @@ export interface Box {
   x1: number
   y1: number
   score: number
-  cls: number
 }
 
 export interface Candidate {

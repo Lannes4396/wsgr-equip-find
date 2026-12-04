@@ -39,11 +39,11 @@ export function clampBox(box: Box, width: number, height: number): Box {
   const y0 = clamp(box.y0, 0, Math.max(0, height - 1))
   const x1 = clamp(box.x1, x0 + 1, width)
   const y1 = clamp(box.y1, y0 + 1, height)
-  return { x0, y0, x1, y1, score: box.score, cls: box.cls }
+  return { x0, y0, x1, y1, score: box.score }
 }
 
 export function hitTest(boxes: readonly Frame[], x: number, y: number, pad: number): Frame | null {
-  // 取命中的最小框：容器框罩着整艘船的格，按顺序取会把格子的点击吃掉。
+  // 取命中的最小框：框可以重叠，按顺序取会让大框吃掉压在上面的小框的点击。
   let best: Frame | null = null
   let bestArea = Number.POSITIVE_INFINITY
   for (let i = boxes.length - 1; i >= 0; i--) {

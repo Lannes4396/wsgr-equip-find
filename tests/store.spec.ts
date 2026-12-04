@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isStoredPage } from '../src/platform/store'
 
-const box = { x0: 0, y0: 0, x1: 10, y1: 10, score: 0.5, cls: 0 }
+const box = { x0: 0, y0: 0, x1: 10, y1: 10, score: 0.5 }
 
 function record(over: Record<string, unknown> = {}) {
   return {

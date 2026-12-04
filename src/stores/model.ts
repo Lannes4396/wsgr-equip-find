@@ -63,11 +63,6 @@ export const useModelStore = defineStore('model', () => {
     return `${assetBase.value}${m.icons.dir}/${m.icons.prefix}${index}.${ext}`
   }
 
-  function backgroundUrl(kind: 'light' | 'dark'): string | null {
-    const entry = manifest.value?.backgrounds?.[kind]
-    return entry ? `${assetBase.value}${entry.file}` : null
-  }
-
   async function load(): Promise<void> {
     if (state.value === 'ready') return
     if (inflight) return inflight
@@ -120,12 +115,6 @@ export const useModelStore = defineStore('model', () => {
     }
   }
 
-  const CLASS_TEXT = ['装备格', '非装备格', '容器']
-  const clsLabel = computed(() => (cls: number) => {
-    const raw = manifest.value?.detect?.names?.[String(cls)] ?? ''
-    return CLASS_TEXT[cls] ?? raw ?? String(cls)
-  })
-
   return {
     state,
     progress,
@@ -138,11 +127,9 @@ export const useModelStore = defineStore('model', () => {
     equipMeta,
     byIndex,
     similarTo,
-    clsLabel,
     busy,
     load,
     iconUrl,
-    backgroundUrl,
     assetBase,
     manifestUrl: MANIFEST_URL,
   }

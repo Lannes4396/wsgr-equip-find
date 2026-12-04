@@ -72,16 +72,12 @@ export function refOrder(boxes: Box[]): number[] {
   return order
 }
 
-/** 按舰队与舰船排：船由格子并簇得到，船内按行优先、从左到右；cls2 容器不参与分船，排在最后。 */
+/** 按舰队与舰船排：船由格子并簇得到，船内按行优先、从左到右。 */
 export function orderBoxes(boxes: Box[]): number[] {
-  const cells: number[] = []
-  const containers: number[] = []
-  boxes.forEach((b, i) => (b.cls === 2 ? containers : cells).push(i))
   const order: number[] = []
-  for (const cluster of shipClusters(cells.map((i) => boxes[i]))) {
-    const members = cluster.boxes.map((k) => cells[k])
-    const local = refOrder(members.map((i) => boxes[i]))
-    order.push(...local.map((m) => members[m]))
+  for (const cluster of shipClusters(boxes)) {
+    const local = refOrder(cluster.boxes.map((i) => boxes[i]))
+    order.push(...local.map((m) => cluster.boxes[m]))
   }
-  return order.concat(containers)
+  return order
 }

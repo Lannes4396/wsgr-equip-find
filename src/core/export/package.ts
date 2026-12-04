@@ -32,7 +32,6 @@ export interface TestsetInput {
   pages: PageInput[]
   library: EquipTableMeta
   indexes: Set<number>
-  classes: number
 }
 
 /** labels 与 cells 目录共用页面文件名（去扩展名），中文原样保留。 */
@@ -56,7 +55,6 @@ function checkPages(pages: PageInput[]) {
     height: p.height,
     boxes: p.boxes.map((b) => ({
       box: b.box,
-      cls: b.box.cls,
       index: b.cell?.index ?? null,
     })),
   }))
@@ -69,9 +67,9 @@ function checkPages(pages: PageInput[]) {
 export async function buildDataset(
   input: TestsetInput,
 ): Promise<{ files: Record<string, Uint8Array>; problems: string[] }> {
-  const { pages, library, indexes, classes } = input
+  const { pages, library, indexes } = input
   const checked = checkPages(pages)
-  const problems = [...checkDetect(checked, classes), ...checkClass(checked, indexes)]
+  const problems = [...checkDetect(checked), ...checkClass(checked, indexes)]
   if (problems.length) return { files: {}, problems }
 
   const encoder = new TextEncoder()
@@ -83,13 +81,13 @@ export async function buildDataset(
     files[`pages/${page.pageFile}`] = page.pageBytes
     files[`labels/${stem}.txt`] = encoder.encode(
       labelLines(
-        page.boxes.map((b) => ({ box: b.box, cls: b.box.cls })),
+        page.boxes.map((b) => ({ box: b.box })),
         page.width,
         page.height,
       ),
     )
     for (const item of page.boxes) {
-      if (item.box.cls === 2 || !item.cell) continue
+      if (!item.cell) continue
       const rect = cropRect(item.box, page.width, page.height)
       if (!rect) continue
       const crop = `cells/${stem}/${String(gt.length).padStart(2, '0')}.png`

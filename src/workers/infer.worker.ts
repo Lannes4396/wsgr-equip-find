@@ -167,7 +167,7 @@ async function cellsFor(
   const lib = library
   if (!encoder || !lib) throw new Error('模型未加载')
   const cells: (CellInfo | null)[] = boxes.map(() => null)
-  const slots = boxes.map((b, i) => (b.cls === 0 || b.cls === 1 ? i : -1)).filter((i) => i >= 0)
+  const slots = boxes.map((_, i) => i)
   if (!slots.length) return cells
 
   const vectors = await encodeCells(bitmap, slots.map((i) => boxes[i]), notify)

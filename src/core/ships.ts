@@ -4,7 +4,6 @@ const cx = (b: Box) => (b.x0 + b.x1) / 2
 const cy = (b: Box) => (b.y0 + b.y1) / 2
 const bw = (b: Box) => b.x1 - b.x0
 const bh = (b: Box) => b.y1 - b.y0
-const CONTAINER = 2
 
 function mean(v: number[]): number {
   return v.reduce((s, x) => s + x, 0) / v.length
@@ -29,7 +28,7 @@ export interface ShipCluster {
  *
  * 同一艘船的装备格挨在一起：两框中心相距不足 1.5 倍平均边长就并成一艘船。船按从上到下、
  * 再从左到右排；游戏里一个舰队的船排在同一行，换行即进入下一个舰队，所以相邻两船的
- * 纵向间距超过半个船高就另起一个舰队。容器（cls 2）只用于导出数据集，不参与分船。
+ * 纵向间距超过半个船高就另起一个舰队。
  */
 export function shipClusters(boxes: Box[]): ShipCluster[] {
   const n = boxes.length
@@ -48,9 +47,7 @@ export function shipClusters(boxes: Box[]): ShipCluster[] {
   }
 
   for (let i = 0; i < n; i += 1) {
-    if (boxes[i].cls === CONTAINER) continue
     for (let j = i + 1; j < n; j += 1) {
-      if (boxes[j].cls === CONTAINER) continue
       const nearX = Math.abs(cx(boxes[i]) - cx(boxes[j])) < 1.5 * ((bw(boxes[i]) + bw(boxes[j])) / 2)
       const nearY = Math.abs(cy(boxes[i]) - cy(boxes[j])) < 1.5 * ((bh(boxes[i]) + bh(boxes[j])) / 2)
       if (!nearX || !nearY) continue
@@ -62,7 +59,6 @@ export function shipClusters(boxes: Box[]): ShipCluster[] {
 
   const buckets = new Map<number, number[]>()
   for (let i = 0; i < n; i += 1) {
-    if (boxes[i].cls === CONTAINER) continue
     const r = find(i)
     const list = buckets.get(r)
     if (list) list.push(i)
@@ -132,7 +128,6 @@ function bounds(cells: Slot[]): Box {
     x1: Math.max(...xs),
     y1: Math.max(...ys),
     score,
-    cls: CONTAINER,
   }
 }
 
@@ -170,13 +165,12 @@ interface RawShip {
 
 /**
  * 显示用的分组：列表层级、画布高亮、清单图三处共用同一套编号。
- * 船只由格子并簇得到；自定义装备（looseIds 里有）不参与分船，cls2 容器也不参与，它只用于导出数据集。
+ * 船只由格子并簇得到；自定义装备（looseIds 里有）不参与分船。
  */
 export function groupShips(slots: Slot[], looseIds: ReadonlySet<FrameId>): Grouped {
   const loose: Slot[] = []
   const onboard: Slot[] = []
   for (const slot of slots) {
-    if (slot.box.cls === CONTAINER) continue
     if (looseIds.has(slot.id)) loose.push(slot)
     else onboard.push(slot)
   }

@@ -3,13 +3,12 @@ import { buildDataset, cropRect, stemOf, type CropSource } from '../src/core/exp
 import type { Box, CellInfo } from '../src/core/types'
 import type { ExportSlot } from '../src/core/export/package'
 
-const box = (x0: number, y0: number, x1: number, y1: number, cls = 0): Box => ({
+const box = (x0: number, y0: number, x1: number, y1: number): Box => ({
   x0,
   y0,
   x1,
   y1,
   score: 0.9,
-  cls,
 })
 
 const cell = (index: number, name: string): CellInfo => ({
@@ -39,7 +38,6 @@ const input = (boxes: ExportSlot[], pageFile = '中文 图.png') => ({
   ],
   library: { path: 'equip.json', sha: 'abc', classes: 774 },
   indexes: new Set([5]),
-  classes: 2,
 })
 
 describe('cropRect', () => {
@@ -79,13 +77,6 @@ describe('buildDataset', () => {
     ])
   })
 
-  it('非装备格不进 cells_gt', async () => {
-    const { files } = await buildDataset(input([{ box: box(0, 0, 50, 40, 1), cell: null }]))
-    expect(Object.keys(files).some((k) => k.startsWith('cells/'))).toBe(false)
-    const gt = JSON.parse(new TextDecoder().decode(files['cells_gt.json']))
-    expect(gt.records).toEqual([])
-  })
-
   it('检查不过时不出文件', async () => {
     const { files, problems } = await buildDataset(input([{ box: box(0, 0, 50, 40), cell: null }]))
     expect(files).toEqual({})
@@ -107,7 +98,6 @@ describe('buildDataset', () => {
       ],
       library: { path: 'equip.json', sha: 'abc', classes: 774 },
       indexes: new Set([5]),
-      classes: 2,
     })
     expect(problems).toEqual([])
     expect(Object.keys(files).sort()).toEqual([
@@ -145,7 +135,7 @@ describe('一份数据集同时给出两种结构', () => {
 
   it('非装备格判成 -2 时照样收抠图', async () => {
     const { files, problems } = await buildDataset(
-      input([{ box: box(0, 0, 50, 40, 1), cell: cell(-2, '无法装备') }]),
+      input([{ box: box(0, 0, 50, 40), cell: cell(-2, '无法装备') }]),
     )
     expect(problems).toEqual([])
     const gt = JSON.parse(new TextDecoder().decode(files['cells_gt.json']))

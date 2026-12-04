@@ -89,8 +89,6 @@ function createSession(scope: PageScope) {
   const shown = computed(() => slots.value.filter((s) => s.box.score >= threshold.value))
   const grouped = computed(() => groupShips(slots.value, looseIds.value))
   const shownIds = computed(() => new Set(shown.value.map((s) => s.id)))
-  /** 画布上要画的框：容器不画，格子跟阈值联动。 */
-  const drawn = computed(() => shown.value.filter((s) => s.box.cls !== 2))
   const selected = computed(() => slots.value.find((s) => s.id === selectedId.value) ?? null)
   const nonEquipCount = computed(
     () => shown.value.filter((s) => s.cell && s.cell.index < 0).length,
@@ -119,7 +117,7 @@ function createSession(scope: PageScope) {
 
   async function classifyPage(page: PageModel): Promise<void> {
     // 分类结果按框 id 缓存，只补还没有结果的框；改位置、改类别都不必重算。
-    const items = pageSlots(page).filter((s) => s.box.cls !== 2 && !s.cell)
+    const items = pageSlots(page).filter((s) => !s.cell)
     if (!items.length) return
     stage.value = 'classify'
     progress.value = { phase: 'classify', done: 0, total: items.length }
@@ -137,7 +135,7 @@ function createSession(scope: PageScope) {
 
   /** 只补还没有分类结果的框；已有结果不动，所以重置编辑、挪框都不会重算。 */
   async function ensureCells(page: PageModel): Promise<void> {
-    const missing = pageSlots(page).some((slot) => slot.box.cls !== 2 && !slot.cell)
+    const missing = pageSlots(page).some((slot) => !slot.cell)
     if (!missing || running.value) return
     running.value = true
     error.value = null
@@ -347,16 +345,6 @@ function createSession(scope: PageScope) {
     page.edits.placed = { ...page.edits.placed, [id]: box }
   }
 
-  function setCls(id: FrameId, cls: number): void {
-    const page = active.value
-    const slot = slots.value.find((s) => s.id === id)
-    if (!page || !slot) return
-    snapshot(page)
-    page.edits.placed = { ...page.edits.placed, [id]: { ...slot.box, cls } }
-    // 从容器改成装备格要补分类；改成容器则把这条结果收起来，别留着旧名称
-    if (cls !== 2) void ensureCells(page)
-  }
-
   function addDrawn(box: Box): void {
     const page = active.value
     if (!page) return
@@ -364,7 +352,7 @@ function createSession(scope: PageScope) {
     nextDrawn += 1
     const frame: Frame = {
       id: `u${nextDrawn}`,
-      box: clampBox({ ...box, score: 1, cls: 0 }, page.width, page.height),
+      box: clampBox({ ...box, score: 1 }, page.width, page.height),
     }
     page.edits.added = [...page.edits.added, frame]
     selectSlot(frame.id)
@@ -548,8 +536,7 @@ function createSession(scope: PageScope) {
     slots,
     shown,
     shownIds,
-    drawn,
-    grouped,
+      grouped,
     selected,
     nonEquipCount,
     layoutFixed,
@@ -566,7 +553,6 @@ function createSession(scope: PageScope) {
     selectPage,
     beginEdit,
     placeFrame,
-    setCls,
     addDrawn,
     removeFrame,
     deleteSelected,

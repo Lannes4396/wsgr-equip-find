@@ -2,7 +2,6 @@ import type { Box } from '../types'
 
 export interface CheckBox {
   box: Box
-  cls: number
   index: number | null
   /**
    * 文案里的序号。编号归船，同一页会有多个「#2」，所以由调用方按分组算好传进来；
@@ -23,8 +22,8 @@ function tagOf(page: CheckPage, item: CheckBox, i: number): string {
   return `${page.stem}#${item.label ?? i + 1}`
 }
 
-/** 两份数据集共用的框级检查：类别合法、框够大、中心在页内。 */
-function checkBoxes(pages: CheckPage[], classes: number): string[] {
+/** 两份数据集共用的框级检查：框够大、中心在页内。 */
+function checkBoxes(pages: CheckPage[]): string[] {
   const errors: string[] = []
   const stems = new Set<string>()
 
@@ -34,10 +33,6 @@ function checkBoxes(pages: CheckPage[], classes: number): string[] {
 
     page.boxes.forEach((item: CheckBox, i: number) => {
       const tag = tagOf(page, item, i)
-      if (!Number.isInteger(item.cls) || item.cls < 0 || item.cls >= classes) {
-        errors.push(`${tag} 类别非法：${item.cls}`)
-      }
-
       const x0 = Math.max(item.box.x0, 0)
       const y0 = Math.max(item.box.y0, 0)
       const x1 = Math.min(item.box.x1, page.width)
@@ -54,17 +49,16 @@ function checkBoxes(pages: CheckPage[], classes: number): string[] {
   return errors
 }
 
-/** 检测数据集（图片 + labels）：只要求类别与框本身合法。 */
-export function checkDetect(pages: CheckPage[], classes: number): string[] {
-  return checkBoxes(pages, classes)
+/** 检测数据集（图片 + labels）：只要求框本身合法。 */
+export function checkDetect(pages: CheckPage[]): string[] {
+  return checkBoxes(pages)
 }
 
-/** 分类数据集（抠图 + 清单）：每个装备格都必须指定库里的装备或一个非装备类。 */
+/** 分类数据集（抠图 + 清单）：每一格都必须指定库里的装备或一个非装备类。 */
 export function checkClass(pages: CheckPage[], indexes: Set<number>): string[] {
   const errors: string[] = []
   for (const page of pages) {
     page.boxes.forEach((item: CheckBox, i: number) => {
-      if (item.cls !== 0) return
       const tag = tagOf(page, item, i)
       if (item.index === null) errors.push(`${tag} 装备格还没指定装备`)
       else if (item.index > 0 && !indexes.has(item.index)) errors.push(`${tag} 装备不在库里：id ${item.index}`)
@@ -74,10 +68,6 @@ export function checkClass(pages: CheckPage[], indexes: Set<number>): string[] {
 }
 
 /** 导出前的硬性检查：任一不过就中止，返回全部问题而不是第一条。 */
-export function selfCheck(
-  pages: CheckPage[],
-  indexes: Set<number>,
-  classes: number,
-): string[] {
-  return [...checkBoxes(pages, classes), ...checkClass(pages, indexes)]
+export function selfCheck(pages: CheckPage[], indexes: Set<number>): string[] {
+  return [...checkBoxes(pages), ...checkClass(pages, indexes)]
 }

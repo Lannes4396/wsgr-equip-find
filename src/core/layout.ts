@@ -59,7 +59,6 @@ function boundsOf(cells: Box[]): Box {
     x1: Math.max(...cells.map((b) => b.x1)),
     y1: Math.max(...cells.map((b) => b.y1)),
     score: medianOf(cells.map((b) => b.score)),
-    cls: 2,
   }
 }
 
@@ -405,39 +404,24 @@ function assignCells(cells: Box[], s: number, grid: Grid): Placed[] {
   return best ? best.placed : []
 }
 
-function containerOf(grid: Grid, s: number): Box {
-  const left = grid.X0 + s * grid.PX - grid.w / 2
-  const top = grid.Y0 - grid.h / 2
-  return {
-    x0: left,
-    y0: top,
-    x1: left + (grid.cols - 1) * grid.px + grid.w,
-    y1: top + (grid.rows - 1) * grid.py + grid.h,
-    score: 1,
-    cls: 2,
-  }
-}
-
-/** 一条舰队的框由栅格重写：每格 ± 半格，容器按公式重算，缺位补 cls0。 */
-function writeFleet(fleet: Ship[], placed: Placed[][], grid: Grid): Box[] {
+/** 一条舰队的框由栅格重写：每格 ± 半格，缺位补一个没有分类结果的格子。 */
+function writeFleet(fleet: Ship[], grid: Grid): Box[] {
   const out: Box[] = []
   fleet.forEach((_, s) => {
     const made: Box[] = []
     for (let r = 0; r < grid.rows; r += 1) {
       for (let c = 0; c < grid.cols; c += 1) {
         const slot = slotOf(grid, s, c, r)
-        const hit = placed[s].find((p) => p.c === c && p.r === r)
         made.push({
           x0: slot.x - grid.w / 2,
           y0: slot.y - grid.h / 2,
           x1: slot.x + grid.w / 2,
           y1: slot.y + grid.h / 2,
           score: 1,
-          cls: hit ? hit.box.cls : 0,
         })
       }
     }
-    out.push(...made, containerOf(grid, s))
+    out.push(...made)
   })
   return out
 }
@@ -456,22 +440,20 @@ function fitFleet(fleet: Ship[]): Box[] {
   placed = fleet.map((ship, s) => assignCells(ship.cells, s, grid))
   grid = estimate(fleet, placed, horizontal)
   placed = fleet.map((ship, s) => assignCells(ship.cells, s, grid))
-  return writeFleet(fleet, placed, grid)
+  return writeFleet(fleet, grid)
 }
 
 /**
  * 把检测框修正成游戏布局：尺寸预筛 → 定船 → 定舰队 → 每队解一次栅格 → 写回。
- * 传入的 cls2 不参与：容器由栅格算出，误检的容器不会带出第二个中心。
  * 未归属的框丢弃；传入的框只读，返回值全是新对象。
  */
 export function layoutBoxes(input: Box[]): Box[] {
-  const cells = input.filter((b) => b.cls !== 2)
-  if (!cells.length) return []
+  if (!input.length) return []
 
-  const ships = buildShips(cells)
+  const ships = buildShips(input)
   if (!ships.length) return []
 
-  const h0 = medianOf(cells.map(hOf))
+  const h0 = medianOf(input.map(hOf))
   const out: Box[] = []
   for (const fleet of fleetsOf(ships, h0)) out.push(...fitFleet(fleet))
   return out

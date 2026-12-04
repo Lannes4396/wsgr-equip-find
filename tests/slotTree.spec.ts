@@ -4,7 +4,7 @@ import type { Grouped } from '../src/core/ships'
 import { buildSlotTree, shipKey } from '../src/components/slotTree'
 
 function slot(id: string, x: number, y: number): Slot {
-  const box: Box = { x0: x, y0: y, x1: x + 40, y1: y + 40, score: 0.9, cls: 0 }
+  const box: Box = { x0: x, y0: y, x1: x + 40, y1: y + 40, score: 0.9 }
   return { id, box, cell: null }
 }
 
@@ -13,7 +13,7 @@ function grouped(): Grouped {
   const loose = slot('u1', 300, 300)
   return {
     fleets: [
-      { fleet: 0, ships: [{ fleet: 0, ship: 0, rect: { x0: 0, y0: 0, x1: 90, y1: 90, score: 1, cls: 2 }, cells }] },
+      { fleet: 0, ships: [{ fleet: 0, ship: 0, rect: { x0: 0, y0: 0, x1: 90, y1: 90, score: 1 }, cells }] },
     ],
     loose: [loose],
     numbers: new Map([

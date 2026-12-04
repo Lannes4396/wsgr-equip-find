@@ -13,8 +13,6 @@ import { useModelStore } from '@/stores/model'
 import { pageSlots } from '@/core/slots'
 import { useSessionStore } from '@/stores/session'
 
-const FALLBACK = ['装备格', '非装备格', '容器']
-
 function uniqueName(name: string, used: Set<string>): string {
   if (!used.has(name)) {
     used.add(name)
@@ -32,28 +30,21 @@ function uniqueName(name: string, used: Set<string>): string {
 
 /**
  * 显示集合里每个框在文案里的称呼。编号归船内 1–4，同一页会重复出现「#2」，
- * 所以自检文案与定位都靠这张表对回具体那一格；自定义装备与容器不编号，各自另编。
+ * 所以自检文案与定位都靠这张表对回具体那一格；自定义装备不编号，另编一个。
  */
 function labelsOf(page: PageModel, slots: Slot[]): Map<FrameId, string> {
   const loose = new Set(page.edits.added.map((f) => f.id))
   const { numbers } = groupShips(slots, loose)
   const labels = new Map<FrameId, string>()
   let drawn = 0
-  let containers = 0
   for (const slot of slots) {
     const numbered = numbers.get(slot.id)
     if (numbered) {
       labels.set(slot.id, String(numbered.index))
       continue
     }
-    if (loose.has(slot.id)) {
-      drawn += 1
-      labels.set(slot.id, `自定义${drawn}`)
-      continue
-    }
-    // 剩下的只有容器：groupShips 跳过的就是 cls 2。
-    containers += 1
-    labels.set(slot.id, `容器${containers}`)
+    drawn += 1
+    labels.set(slot.id, `自定义${drawn}`)
   }
   return labels
 }
@@ -65,14 +56,6 @@ export function useExport(session: Pick<ReturnType<typeof useSessionStore>, 'pag
   const note = ref<string | null>(null)
   const lastExport = ref<{ file: string; pages: number; boxes: number } | null>(null)
   const failure = ref<string | null>(null)
-
-  const classNames = computed(() => {
-    const names = model.manifest?.detect?.names
-    if (!names) return FALLBACK
-    return Object.keys(names)
-      .sort((a, b) => Number(a) - Number(b))
-      .map((k) => names[k])
-  })
 
   const indexes = computed(() => new Set(model.equip.map((e) => e.index)))
 
@@ -102,15 +85,14 @@ export function useExport(session: Pick<ReturnType<typeof useSessionStore>, 'pag
       height: item.height,
       boxes: item.slots.map((slot) => ({
         box: slot.box,
-        cls: slot.box.cls,
         index: slot.cell?.index ?? null,
         label: item.labels.get(slot.id),
       })),
     })),
   )
 
-  /** 一份数据集：检测部分查框与类别，分类部分查装备格有没有指定库里的装备。 */
-  const detectProblems = computed(() => checkDetect(checked.value, classNames.value.length))
+  /** 一份数据集：检测部分只查框本身，分类部分查每一格有没有指定库里的装备。 */
+  const detectProblems = computed(() => checkDetect(checked.value))
   const classProblems = computed(() => checkClass(checked.value, indexes.value))
   const problems = computed(() => [...detectProblems.value, ...classProblems.value])
 
@@ -157,7 +139,6 @@ export function useExport(session: Pick<ReturnType<typeof useSessionStore>, 'pag
           classes: model.equip.length,
         },
         indexes: indexes.value,
-        classes: classNames.value.length,
       })
       if (built.length) {
         failure.value = `自检发现 ${built.length} 个问题，未导出`
@@ -206,7 +187,6 @@ export function useExport(session: Pick<ReturnType<typeof useSessionStore>, 'pag
     note,
     lastExport,
     failure,
-    classNames,
     exportDataset,
     locate,
   }

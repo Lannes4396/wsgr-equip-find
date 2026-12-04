@@ -3,14 +3,14 @@ import { orderBoxes } from '../src/core/order'
 import { groupShips, shipClusters } from '../src/core/ships'
 import type { Box, Slot } from '../src/core/types'
 
-function grid(opts: { x: number; y: number; cols: number; rows: number; size?: number; gap?: number; cls?: number }): Box[] {
-  const { x, y, cols, rows, size = 40, gap = 6, cls = 0 } = opts
+function grid(opts: { x: number; y: number; cols: number; rows: number; size?: number; gap?: number }): Box[] {
+  const { x, y, cols, rows, size = 40, gap = 6 } = opts
   const out: Box[] = []
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
       const x0 = x + c * (size + gap)
       const y0 = y + r * (size + gap)
-      out.push({ x0, y0, x1: x0 + size, y1: y0 + size, score: 0.9, cls })
+      out.push({ x0, y0, x1: x0 + size, y1: y0 + size, score: 0.9 })
     }
   }
   return out
@@ -46,17 +46,6 @@ describe('shipClusters', () => {
     expect(labels([...bottom, ...top])).toEqual(['1-1:6', '2-1:6'])
   })
 
-  it('容器不参与合并，也不并进任何船', () => {
-    const left = grid({ x: 10, y: 10, cols: 2, rows: 3 })
-    const right = grid({ x: 400, y: 10, cols: 2, rows: 3 })
-    const cont: Box = { x0: 400, y0: 10, x1: 486, y1: 150, score: 0.97, cls: 2 }
-    const boxes = [...left, ...right, cont]
-    const clusters = shipClusters(boxes)
-    expect(clusters).toHaveLength(2)
-    expect(clusters.every((c) => c.boxes.length === 6)).toBe(true)
-    expect(clusters.every((c) => !c.boxes.includes(boxes.length - 1))).toBe(true)
-  })
-
   it('空输入返回空', () => {
     expect(shipClusters([])).toEqual([])
   })
@@ -88,14 +77,10 @@ describe('orderBoxes 按舰队与舰船排', () => {
 const slotsOf = (boxes: Box[]): Slot[] => boxes.map((box, i) => ({ id: `s${i}`, box, cell: null }))
 
 describe('groupShips 分船与编号', () => {
-  it('容器框不参与分船，船由格子并簇得到', () => {
+  it('两艘船各自编号，编号从 1 起', () => {
     const first = grid({ x: 0, y: 0, cols: 2, rows: 2 })
     const second = grid({ x: 200, y: 0, cols: 2, rows: 2 })
-    const conts: Box[] = [
-      { x0: 0, y0: 0, x1: 86, y1: 86, score: 0.9, cls: 2 },
-      { x0: 200, y0: 0, x1: 286, y1: 86, score: 0.9, cls: 2 },
-    ]
-    const grouped = groupShips(slotsOf([...second, ...first, ...conts]), new Set())
+    const grouped = groupShips(slotsOf([...second, ...first]), new Set())
 
     expect(grouped.fleets).toHaveLength(1)
     expect(grouped.fleets[0].ships.map((s) => s.cells.length)).toEqual([4, 4])
@@ -103,23 +88,19 @@ describe('groupShips 分船与编号', () => {
     expect(numbers).toEqual([1, 2, 3, 4])
   })
 
-  it('容器误检不会把一艘船劈成两艘', () => {
+  it('混进一个多余框时它并进这艘船，编号跟着多一位', () => {
     const cells = grid({ x: 0, y: 0, cols: 2, rows: 2 })
-    const conts: Box[] = [
-      { x0: 0, y0: 0, x1: 44, y1: 86, score: 0.9, cls: 2 },
-      { x0: 42, y0: 0, x1: 86, y1: 86, score: 0.9, cls: 2 },
-    ]
-    const grouped = groupShips(slotsOf([...cells, ...conts]), new Set())
+    const extra: Box = { x0: 0, y0: 0, x1: 86, y1: 86, score: 0.9 }
+    const grouped = groupShips(slotsOf([...cells, extra]), new Set())
 
     expect(grouped.fleets).toHaveLength(1)
     expect(grouped.fleets[0].ships).toHaveLength(1)
-    expect(grouped.fleets[0].ships[0].cells).toHaveLength(4)
+    expect(grouped.fleets[0].ships[0].cells).toHaveLength(5)
   })
 
-  it('容器框不进任何一组，同排三船算一个舰队', () => {
+  it('同排三船算一个舰队', () => {
     const cells = [0, 1, 2].flatMap((i) => grid({ x: i * 200, y: 0, cols: 2, rows: 2 }))
-    const conts: Box[] = [0, 1, 2].map((i) => ({ x0: i * 200, y0: 0, x1: i * 200 + 86, y1: 86, score: 0.9, cls: 2 }))
-    const grouped = groupShips(slotsOf([...cells, ...conts]), new Set())
+    const grouped = groupShips(slotsOf(cells), new Set())
 
     expect(grouped.fleets).toHaveLength(1)
     expect(grouped.fleets[0].ships).toHaveLength(3)
@@ -128,7 +109,7 @@ describe('groupShips 分船与编号', () => {
   })
   it('自定义装备不进任何船，也不编号', () => {
     const cells = grid({ x: 0, y: 0, cols: 2, rows: 2 })
-    const drawn: Box = { x0: 400, y0: 300, x1: 460, y1: 360, score: 1, cls: 0 }
+    const drawn: Box = { x0: 400, y0: 300, x1: 460, y1: 360, score: 1 }
     const slots: Slot[] = [...slotsOf(cells), { id: 'u1', box: drawn, cell: null }]
     const grouped = groupShips(slots, new Set(['u1']))
 

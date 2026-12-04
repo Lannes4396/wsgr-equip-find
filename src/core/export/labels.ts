@@ -10,8 +10,8 @@ function clip(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v
 }
 
-/** 每个框一行 `cls cx cy w h`，按整页宽高归一化；小于 4px 的框不写。 */
-export function labelLines(items: { box: Box; cls: number }[], pageW: number, pageH: number): string {
+/** 每个框一行 `0 cx cy w h`（检测只有一个类别），按整页宽高归一化；小于 4px 的框不写。 */
+export function labelLines(items: { box: Box }[], pageW: number, pageH: number): string {
   const lines: string[] = []
   for (const item of items) {
     const b = item.box
@@ -23,7 +23,7 @@ export function labelLines(items: { box: Box; cls: number }[], pageW: number, pa
     const h = y1 - y0
     if (w < MIN_SIDE || h < MIN_SIDE) continue
     lines.push(
-      `${item.cls} ${fmt((x0 + x1) / 2 / pageW)} ${fmt((y0 + y1) / 2 / pageH)} ${fmt(w / pageW)} ${fmt(h / pageH)}`,
+      `0 ${fmt((x0 + x1) / 2 / pageW)} ${fmt((y0 + y1) / 2 / pageH)} ${fmt(w / pageW)} ${fmt(h / pageH)}`,
     )
   }
   return lines.length ? `${lines.join('\n')}\n` : ''

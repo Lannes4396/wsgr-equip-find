@@ -21,6 +21,8 @@ const props = withDefaults(
     hot?: string | null
     /** 有选中框时把其余框压淡，让当前这一框跳出来。 */
     dimOthers?: boolean
+    /** 不看分类结果，所有框同色；标注页只在修正检测，不该透出分类状态。 */
+    plain?: boolean
   }>(),
   {
     ships: () => [],
@@ -33,6 +35,7 @@ const props = withDefaults(
     label: '',
     hot: null,
     dimOthers: false,
+    plain: false,
   },
 )
 
@@ -79,10 +82,19 @@ function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v
 }
 
-function colorOf(cls: number): string {
+/** 按分类结果上色：装备蓝、没有装备灰、无法装备紫、还没分类淡灰。 */
+function colorOf(slot: Slot): string {
+  const index = slot.cell?.index ?? null
+  const name =
+    index === null ? '--ink-faint' : index > 0 ? '--ink-blue' : index === -1 ? '--ink-slate' : '--ink-violet'
+  const fallback: Record<string, string> = {
+    '--ink-faint': '#94a3b8',
+    '--ink-blue': '#2563eb',
+    '--ink-slate': '#64748b',
+    '--ink-violet': '#7c3aed',
+  }
   const css = getComputedStyle(document.documentElement)
-  const fallback = ['#2563eb', '#64748b', '#7c3aed'][cls] ?? '#2563eb'
-  return css.getPropertyValue(`--cls${cls}`).trim() || fallback
+  return css.getPropertyValue(name).trim() || fallback[name]
 }
 
 function render(): void {
@@ -151,7 +163,7 @@ function render(): void {
     const b = slot.box
     const active = slot.id === props.selectedId
     const hot = slot.id === (props.hot ?? hoverId.value)
-    const color = colorOf(b.cls)
+    const color = props.plain ? accent : colorOf(slot)
     const outlined = props.mode === 'edit' || active || hot || props.looseIds.has(slot.id)
     const dim = props.dimOthers && props.selectedId != null && !active
     const pen = (active ? 2 : hot ? 1.6 : dim ? 0.8 : 1.1) * s
@@ -296,7 +308,6 @@ function onPointerMove(ev: PointerEvent): void {
       x1: Math.max(a.x, q.x),
       y1: Math.max(a.y, q.y),
       score: 1,
-      cls: 0,
     }
     render()
     return

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { pageSlots, pickCell } from '../src/core/slots'
 import type { Box, CellInfo, PageModel } from '../src/core/types'
 
-function box(x: number, cls = 0): Box {
-  return { x0: x, y0: 0, x1: x + 10, y1: 10, score: 0.9, cls }
+function box(x: number): Box {
+  return { x0: x, y0: 0, x1: x + 10, y1: 10, score: 0.9 }
 }
 
 const cell: CellInfo = { index: 3, name: '某装备', score: 0.8, margin: 0.2, cands: [] }
@@ -30,7 +30,7 @@ describe('pageSlots', () => {
   })
 
   it('有布局层时整份替换检测层', () => {
-    const layout = [{ id: 'l0', box: box(40) }, { id: 'l1', box: box(60, 1) }]
+    const layout = [{ id: 'l0', box: box(40) }, { id: 'l1', box: box(60) }]
     expect(pageSlots(page({ layout })).map((s) => s.id)).toEqual(['l0', 'l1'])
   })
 

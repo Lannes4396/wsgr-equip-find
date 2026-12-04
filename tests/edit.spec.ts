@@ -8,7 +8,6 @@ const box = (x0: number, y0: number, x1: number, y1: number): Box => ({
   x1,
   y1,
   score: 0.9,
-  cls: 0,
 })
 
 const frame = (id: string, b: Box): Frame => ({ id, box: b })
@@ -104,12 +103,12 @@ describe('hitTest', () => {
 
 describe('clampBox', () => {
   it('页面外的坐标被夹回页面内', () => {
-    const out = clampBox({ ...box(900, 470, 1160, 640), cls: 0, score: 0 }, 965, 488)
-    expect(out).toEqual({ x0: 900, y0: 470, x1: 965, y1: 488, cls: 0, score: 0 })
+    const out = clampBox({ ...box(900, 470, 1160, 640), score: 0 }, 965, 488)
+    expect(out).toEqual({ x0: 900, y0: 470, x1: 965, y1: 488, score: 0 })
   })
 
   it('负坐标夹到 0，且不塌成零宽', () => {
-    const out = clampBox({ ...box(-40, -30, -10, -5), cls: 1, score: 0.2 }, 800, 600)
+    const out = clampBox({ ...box(-40, -30, -10, -5), score: 0.2 }, 800, 600)
     expect(out.x0).toBe(0)
     expect(out.y0).toBe(0)
     expect(out.x1).toBe(1)
@@ -117,7 +116,7 @@ describe('clampBox', () => {
   })
 
   it('页面内的框保持原样', () => {
-    const src = { ...box(10, 20, 110, 120), cls: 0, score: 0.9 }
+    const src = { ...box(10, 20, 110, 120), score: 0.9 }
     expect(clampBox(src, 800, 600)).toEqual(src)
   })
 })

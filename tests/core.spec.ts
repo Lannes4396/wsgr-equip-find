@@ -8,12 +8,11 @@ import { PAD, padChw, tilesFor } from '../src/core/preprocess'
 import { resizeRgbChw } from '../src/core/resize'
 import type { Box } from '../src/core/types'
 
-const box = (x0: number, y0: number, x1: number, y1: number, cls = 0, score = 0.9): Box => ({
+const box = (x0: number, y0: number, x1: number, y1: number, score = 0.9): Box => ({
   x0,
   y0,
   x1,
   y1,
-  cls,
   score,
 })
 
@@ -68,41 +67,42 @@ describe('padChw', () => {
 })
 
 describe('decode', () => {
-  it('前 4 通道是 cx,cy,w,h，后 C 通道取最大类', () => {
+  it('前 4 通道是 cx,cy,w,h，第 5 通道是分数', () => {
     const anchors = 2
-    const nc = 2
-    const out = new Float32Array((4 + nc) * anchors)
+    const out = new Float32Array(5 * anchors)
     out.set([100, 500], 0)
     out.set([100, 500], anchors)
     out.set([40, 40], 2 * anchors)
     out.set([40, 40], 3 * anchors)
     out.set([0.9, 0.1], 4 * anchors)
-    out.set([0.1, 0.8], 5 * anchors)
 
-    const boxes = decode(out, anchors, nc, 0.5)
-    expect(boxes).toHaveLength(2)
-    expect(boxes[0]).toMatchObject({ x0: 80, y0: 80, x1: 120, y1: 120, cls: 0 })
+    const boxes = decode(out, anchors, 1, 0.5)
+    expect(boxes).toHaveLength(1)
+    expect(boxes[0]).toMatchObject({ x0: 80, y0: 80, x1: 120, y1: 120 })
     expect(boxes[0].score).toBeCloseTo(0.9)
-    expect(boxes[1]).toMatchObject({ x0: 480, y0: 480, x1: 520, y1: 520, cls: 1 })
-    expect(boxes[1].score).toBeCloseTo(0.8)
   })
 
   it('低于阈值不产出', () => {
-    const out = new Float32Array([100, 100, 40, 40, 0.4, 0.3])
-    expect(decode(out, 1, 2, 0.5)).toHaveLength(0)
+    const out = new Float32Array([100, 100, 40, 40, 0.4])
+    expect(decode(out, 1, 1, 0.5)).toHaveLength(0)
+  })
+
+  it('多类别的模型直接报错', () => {
+    expect(() => decode(new Float32Array(6), 1, 2, 0.5)).toThrow('类别')
   })
 })
 
 describe('nms', () => {
-  it('同类重叠只留分数高的', () => {
-    const kept = nms([box(0, 0, 10, 10, 0, 0.9), box(1, 1, 11, 11, 0, 0.8)], 0.45)
+  it('重叠只留分数高的', () => {
+    const kept = nms([box(0, 0, 10, 10, 0.9), box(1, 1, 11, 11, 0.8)], 0.45)
     expect(kept).toHaveLength(1)
     expect(kept[0].score).toBeCloseTo(0.9)
   })
 
-  it('容器与格子重叠时都保留', () => {
-    const kept = nms([box(0, 0, 100, 100, 2, 0.9), box(0, 0, 48, 48, 0, 0.8)], 0.45)
-    expect(kept).toHaveLength(2)
+  it('同一格被检出两次时只留分数高的', () => {
+    const kept = nms([box(0, 0, 76, 76, 0.6), box(0, 0, 76, 76, 0.3)], 0.2)
+    expect(kept).toHaveLength(1)
+    expect(kept[0].score).toBeCloseTo(0.6)
   })
 })
 
@@ -340,11 +340,6 @@ describe('keepBySize', () => {
   it('丢掉偏离全图中位数的格子', () => {
     const boxes = [box(0, 0, 40, 40), box(60, 0, 100, 40), box(120, 0, 160, 40), box(0, 60, 40, 100), box(300, 300, 390, 390)]
     expect(keepBySize(boxes)).toHaveLength(4)
-  })
-
-  it('容器不参与中位数，也不被筛掉', () => {
-    const boxes = [box(0, 0, 40, 40), box(60, 0, 100, 40), box(120, 0, 160, 40), box(180, 0, 220, 40), box(0, 0, 220, 40, 2)]
-    expect(keepBySize(boxes)).toHaveLength(5)
   })
 
   it('只有一个格子时不筛', () => {

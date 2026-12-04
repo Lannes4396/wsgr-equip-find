@@ -80,8 +80,7 @@ function isBox(v: unknown): v is Box {
     typeof b.y0 === 'number' &&
     typeof b.x1 === 'number' &&
     typeof b.y1 === 'number' &&
-    typeof b.score === 'number' &&
-    typeof b.cls === 'number'
+    typeof b.score === 'number'
   )
 }
 

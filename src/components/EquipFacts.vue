@@ -29,10 +29,10 @@ const effectText = computed(() => effect.value.map((f) => f.text).join('；'))
 
 /** 获取方式各用一套底色：自带、船坞、战利品、开发一眼可分。 */
 const TONES: Partial<Record<FactTone, string>> = {
-  own: 'bg-cls0/10 text-cls0 ring-cls0/25',
+  own: 'bg-ink-blue/10 text-ink-blue ring-ink-blue/25',
   event: 'bg-warn/10 text-warn ring-warn/25',
   task: 'bg-warn/10 text-warn ring-warn/25',
-  dock: 'bg-cls2/10 text-cls2 ring-cls2/25',
+  dock: 'bg-ink-violet/10 text-ink-violet ring-ink-violet/25',
   shop: 'bg-ok/10 text-ok ring-ok/25',
   dev: 'bg-panel-2 text-fg-2 ring-line',
   muted: 'bg-panel-2 text-fg-3 ring-line',
@@ -91,7 +91,7 @@ const columns = computed(() =>
 
     <template v-if="effect.length">
       <span class="px-1.5 text-[12px] whitespace-nowrap text-fg-3">特殊效果</span>
-      <span class="min-w-0 truncate text-[13px] leading-[19px] font-medium text-cls2" :title="effectText">
+      <span class="min-w-0 truncate text-[13px] leading-[19px] font-medium text-ink-violet" :title="effectText">
         {{ effectText }}
       </span>
     </template>

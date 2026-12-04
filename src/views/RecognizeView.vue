@@ -57,7 +57,7 @@ const POP_GRACE = 180
 
 watch(wideList, (v) => (listOpen.value = v))
 
-const stageSlots = computed(() => session.drawn)
+const stageSlots = computed(() => session.shown)
 // 画布上按列表顺序给船连续编号：画布没有舰队标题，每队从 1 数会撞号。
 const ships = computed(() => {
   let n = 0
