@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { clampBox } from '@/core/edit'
+import { clampBox, dropCell, keepCells } from '@/core/edit'
 import { keepBySize } from '@/core/detect'
 import { layoutBoxes } from '@/core/layout'
 import { SPECIAL_SLOTS } from '@/core/library'
@@ -47,11 +47,13 @@ async function decode(file: File): Promise<ImageBitmap> {
   try {
     bitmap = await createImageBitmap(file)
   } catch {
-    throw new Error('这张图片打不开，可能是不支持的格式（例如 HEIC），换成 PNG 或 JPG 截图')
+    throw new Error(`「${file.name}」打不开，可能是不支持的格式（例如 HEIC），换成 PNG 或 JPG 截图`)
   }
   if (bitmap.width > MAX_SIDE || bitmap.height > MAX_SIDE || bitmap.width * bitmap.height > MAX_PIXELS) {
     bitmap.close()
-    throw new Error(`这张图片太大（${bitmap.width}×${bitmap.height}）；边长不超过 ${MAX_SIDE}、总像素不超过 3200 万才能处理`)
+    throw new Error(
+      `「${file.name}」太大（${bitmap.width}×${bitmap.height}）；边长不超过 ${MAX_SIDE}、总像素不超过 3200 万才能处理`,
+    )
   }
   return bitmap
 }
@@ -153,8 +155,8 @@ function createSession(scope: PageScope) {
     }
   }
 
-  async function runDetect(page: PageModel | null): Promise<void> {
-    if (!page || running.value) return
+  async function runDetect(page: PageModel | null, withCells = true): Promise<boolean> {
+    if (!page || running.value) return false
     running.value = true
     error.value = null
     wasCancelled.value = false
@@ -173,9 +175,11 @@ function createSession(scope: PageScope) {
       history.value = []
       future.value = []
       clearSelection()
-      await classifyPage(page)
+      if (withCells) await classifyPage(page)
+      return true
     } catch (e) {
       fail(e)
+      return false
     } finally {
       running.value = false
       stage.value = 'idle'
@@ -188,18 +192,25 @@ function createSession(scope: PageScope) {
     return { id: `p${nextPage}`, file, width, height, detect: [], layout: null, edits: emptyEdits() }
   }
 
-  /** 打开图片即检测并分类；append 用于标注页一次导入多张。 */
-  async function open(files: File[], append = false): Promise<void> {
+  /** 打开图片即检测；classify 关掉时只出框，标注页一次导入一批图时用，省掉逐格分类。 */
+  async function open(files: File[], append = false, withCells = true): Promise<void> {
     if (!files.length || running.value) return
     const created: PageModel[] = []
-    try {
-      for (const file of files) {
+    const broken: string[] = []
+    let reason: string | null = null
+    for (const file of files) {
+      try {
         const bitmap = await decode(file)
         created.push(newPage(file, bitmap.width, bitmap.height))
         bitmap.close()
+      } catch (e) {
+        // 一张打不开只跳过它：整批不导入会让用户自己去分辨少了哪张。
+        broken.push(file.name)
+        reason ??= messageOf(e)
       }
-    } catch (e) {
-      error.value = messageOf(e)
+    }
+    if (!created.length) {
+      error.value = reason
       return
     }
     const index = pages.value.findIndex((p) => p.id === activeId.value)
@@ -209,10 +220,15 @@ function createSession(scope: PageScope) {
       created[0].id = pages.value[index].id
       pages.value = pages.value.map((p, i) => (i === index ? created[0] : p))
     }
+    // 首屏没有激活页，不在这里切过去，导入后仍旧停在空首页。
     activeId.value = created[0].id
     clearSelection()
-    // 从数组里取回响应式代理再跑，直接改 created[0] 不会触发 computed 与持久化。
-    await runDetect(pages.value.find((p) => p.id === activeId.value) ?? null)
+    // 每张都要检测：逐张跑，模型出错或用户取消就停住，已经跑完的保留。
+    for (const page of created) {
+      const ok = await runDetect(pages.value.find((p) => p.id === page.id) ?? null, withCells)
+      if (!ok || wasCancelled.value) return
+    }
+    if (broken.length) error.value = `跳过 ${broken.length} 张打不开的图片：${broken.join('、')}`
   }
 
   /** 标注页逐页检测。 */
@@ -239,12 +255,39 @@ function createSession(scope: PageScope) {
     }
   }
 
+  /**
+   * 补全还没分类的框：进分类视图时调用。结果按框 id 缓存，已经算过的页不会重跑；
+   * 逐页跑而不切当前页，用户看的还是原来那张。
+   */
+  async function classifyMissing(): Promise<void> {
+    if (running.value) return
+    const targets = pages.value.filter((page) => pageSlots(page).some((slot) => !slot.cell))
+    if (!targets.length) return
+    running.value = true
+    error.value = null
+    wasCancelled.value = false
+    try {
+      await ensureReady()
+      for (const page of targets) {
+        await classifyPage(page)
+        if (wasCancelled.value) return
+      }
+    } catch (e) {
+      fail(e)
+    } finally {
+      running.value = false
+      stage.value = 'idle'
+      progress.value = null
+    }
+  }
+
   /** 按游戏布局修正：整份替换工作集，产出新框集写 layout。 */
   async function applyLayout(): Promise<void> {
     const page = active.value
     if (!page || running.value) return
     const base = page.layout ?? page.detect
     if (!base.length) return
+    const before = page.layout ?? []
     running.value = true
     error.value = null
     wasCancelled.value = false
@@ -255,8 +298,13 @@ function createSession(scope: PageScope) {
         id: `l${i}`,
         box: clampBox(box, page.width, page.height),
       }))
-      // 换了整份框，旧结果对不上新 id，但缓存留着：重置编辑回到 detect 时还能直接用
-      page.edits = { removed: [], added: page.edits.added, placed: {}, cells: page.edits.cells }
+      // 位子变了的框要重新分类，没动的接着用缓存；手画框与检测层的缓存一律留着，重置编辑时还能直接用。
+      page.edits = {
+        removed: [],
+        added: page.edits.added,
+        placed: {},
+        cells: keepCells(page.edits.cells, before, page.layout),
+      }
       history.value = []
       future.value = []
       clearSelection()
@@ -343,6 +391,8 @@ function createSession(scope: PageScope) {
     const page = active.value
     if (!page) return
     page.edits.placed = { ...page.edits.placed, [id]: box }
+    // 框换了位置，旧结果对不上新区域，标脏等下次进分类重算。
+    page.edits.cells = dropCell(page.edits.cells, id)
   }
 
   function addDrawn(box: Box): void {
@@ -543,6 +593,7 @@ function createSession(scope: PageScope) {
     open,
     detect,
     classify,
+    classifyMissing,
     applyLayout,
     cancel,
     persist,

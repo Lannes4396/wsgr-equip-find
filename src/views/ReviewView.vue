@@ -107,11 +107,14 @@ const dropCurrent = computed(() => {
 function setMode(next: string): void {
   mode.value = next === 'grid' ? 'grid' : 'box'
   session.clearSelection()
+  // 进分类视图就把还没结果的框补上：调过框位置的、刚画的都在这一步重算。
+  if (mode.value === 'grid') void session.classifyMissing()
 }
 
 function openFiles(files: File[]): void {
   if (!files.length) return
-  void session.open(files, true)
+  // 标注页只修检测：批次导入不跑分类，几十张图逐格分类太慢，分类结果也不在这里显示。
+  void session.open(files, true, false)
 }
 
 function onInput(e: Event): void {

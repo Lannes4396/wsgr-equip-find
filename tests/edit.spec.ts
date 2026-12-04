@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { clampBox, hitTest, moveBox, resizeBox, MIN_SIDE } from '../src/core/edit'
-import type { Box, Frame } from '../src/core/types'
+import { clampBox, dropCell, hitTest, keepCells, moveBox, resizeBox, MIN_SIDE } from '../src/core/edit'
+import type { Box, CellInfo, Frame } from '../src/core/types'
 
 const box = (x0: number, y0: number, x1: number, y1: number): Box => ({
   x0,
@@ -118,5 +118,52 @@ describe('clampBox', () => {
   it('页面内的框保持原样', () => {
     const src = { ...box(10, 20, 110, 120), score: 0.9 }
     expect(clampBox(src, 800, 600)).toEqual(src)
+  })
+})
+
+const cell = (index: number): CellInfo => ({ index, name: `装备${index}`, score: 0.9, margin: 0.2, cands: [] })
+
+describe('dropCell', () => {
+  it('去掉这一格的分类结果，其余保留', () => {
+    const cells = { d1: cell(1), d2: cell(2) }
+    const out = dropCell(cells, 'd1')
+    expect(Object.keys(out)).toEqual(['d2'])
+    expect(cells.d1).toBeDefined()
+  })
+
+  it('没有结果时原样返回同一个对象', () => {
+    const cells = { d2: cell(2) }
+    expect(dropCell(cells, 'd1')).toBe(cells)
+  })
+})
+
+describe('keepCells', () => {
+  const before = [frame('l0', box(0, 0, 40, 40)), frame('l1', box(50, 0, 90, 40))]
+
+  it('位置没变的框接着用缓存', () => {
+    const cells = { l0: cell(1), l1: cell(2) }
+    const after = [frame('l0', box(0, 0, 40, 40)), frame('l1', box(50, 0, 90, 40))]
+    expect(keepCells(cells, before, after)).toEqual(cells)
+  })
+
+  it('位置变了的框丢掉缓存，等重新分类', () => {
+    const cells = { l0: cell(1), l1: cell(2) }
+    const after = [frame('l0', box(0, 2, 40, 42)), frame('l1', box(50, 0, 90, 40))]
+    expect(Object.keys(keepCells(cells, before, after))).toEqual(['l1'])
+  })
+
+  it('新框集里没有的 id 丢掉缓存', () => {
+    const cells = { l0: cell(1), l1: cell(2) }
+    expect(Object.keys(keepCells(cells, before, [frame('l0', box(0, 0, 40, 40))]))).toEqual(['l0'])
+  })
+
+  it('手画框的缓存不受换框集影响', () => {
+    const cells = { u1: cell(3) }
+    expect(keepCells(cells, before, [frame('l0', box(0, 5, 40, 45))])).toEqual(cells)
+  })
+
+  it('没有旧框集时原样返回，检测层的缓存还能用', () => {
+    const cells = { d1: cell(1) }
+    expect(keepCells(cells, [], [frame('l0', box(0, 0, 40, 40))])).toBe(cells)
   })
 })

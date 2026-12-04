@@ -1,4 +1,4 @@
-import type { Box, Frame } from './types'
+import type { Box, CellInfo, Frame, FrameId } from './types'
 
 export type Corner = 'move' | 'nw' | 'ne' | 'sw' | 'se'
 
@@ -61,4 +61,34 @@ export function hitTest(boxes: readonly Frame[], x: number, y: number, pad: numb
 /** 点是否落在船/格的边界矩形里，用来把画布上的点击翻译成选中的船或格。 */
 export function insideBox(box: Box, x: number, y: number): boolean {
   return x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1
+}
+
+function sameBox(a: Box, b: Box): boolean {
+  return a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1
+}
+
+/** 框挪了位置，原来的分类结果对不上新区域：从缓存里去掉，下次进分类再算。 */
+export function dropCell(cells: Record<FrameId, CellInfo>, id: FrameId): Record<FrameId, CellInfo> {
+  if (!cells[id]) return cells
+  const next = { ...cells }
+  delete next[id]
+  return next
+}
+
+/** 换了一份框集之后，几何没变的框接着用缓存，变了的那几个重新分类。手画框的缓存一律保留。 */
+export function keepCells(
+  cells: Record<FrameId, CellInfo>,
+  before: readonly Frame[],
+  after: readonly Frame[],
+): Record<FrameId, CellInfo> {
+  const was = new Map(before.map((frame) => [frame.id, frame.box]))
+  if (!was.size) return cells
+  const now = new Map(after.map((frame) => [frame.id, frame.box]))
+  const next: Record<FrameId, CellInfo> = {}
+  for (const [id, cell] of Object.entries(cells)) {
+    const old = was.get(id)
+    const fresh = old ? now.get(id) : null
+    if (!old || (fresh && sameBox(old, fresh))) next[id] = cell
+  }
+  return next
 }
