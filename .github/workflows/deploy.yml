@@ -3,6 +3,15 @@ name: deploy
 on:
   push:
     branches: [main]
+    # 只改文档、测试、发布脚本这类不影响构建产物的文件时不重新部署。
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'LICENSE'
+      - '.gitignore'
+      - '.env.example'
   workflow_dispatch:
 
 permissions:
