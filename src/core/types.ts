@@ -3,7 +3,10 @@ export type AssetName = 'detect' | 'classify' | 'library' | 'equip' | 'ort'
 export interface AssetEntry {
   file: string
   sha256: string
+  /** 解压后的内容大小，进度与完整性校验按它算。 */
   bytes: number
+  /** 线上实际传输的字节数（发布时预压缩过就小于 bytes），没有这个字段时按 bytes 算。 */
+  packed?: number
 }
 
 export interface Manifest {

@@ -88,15 +88,20 @@ export const useModelStore = defineStore('model', () => {
     try {
       const m = await fetchManifest(MANIFEST_URL)
       manifest.value = m
-      total = REQUIRED_ASSETS.reduce((s, n) => s + m.files[n].bytes, 0)
+      // 传输量按 packed 算：发布时压过的文件比解压后小一大截，启动页显示 26MB 是错的。
+      const transfer = (n: AssetName) => m.files[n].packed ?? m.files[n].bytes
+      total = REQUIRED_ASSETS.reduce((s, n) => s + transfer(n), 0)
       totalBytes.value = total
       for (const name of REQUIRED_ASSETS) {
         stage.value = '正在下载'
+        const entry = m.files[name]
+        const span = transfer(name)
         const buf = await ensureAsset(m, MANIFEST_URL, name, (loaded) => {
-          progress.value = total ? Math.min(1, (done + loaded) / total) : 0
+          const within = entry.bytes ? Math.min(1, loaded / entry.bytes) * span : span
+          progress.value = total ? Math.min(1, (done + within) / total) : 0
         })
         buffers.value = { ...buffers.value, [name]: buf }
-        done += m.files[name].bytes
+        done += span
       }
       stage.value = '正在启动'
       progress.value = 1
