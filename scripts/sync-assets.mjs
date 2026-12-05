@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, join, resolve } from 'node:path'
+import { brotliCompressSync, constants } from 'node:zlib'
 import sharp from 'sharp'
 import { parseNames, readOnnxMeta } from './onnx-meta.mjs'
 
@@ -127,9 +128,32 @@ console.log(
   `校验通过：${classes} 类（${Object.values(names).join(' / ')}）· 嵌入 ${bin.header.rows}×${bin.header.dim} ${bin.header.dtype} · 图鉴 ${records.length} 件`,
 )
 
-// 产物目录只留这一次 manifest 引用的文件，上一版的模型与图标目录一并删掉。
-await rm(outDir, { recursive: true, force: true })
+// 产物目录保留上一版，图标烘焙与文件写入才能复用；收尾时再删掉这次 manifest 没引用的东西。
 await mkdir(outDir, { recursive: true })
+
+// 发布脚本对这三类做 brotli q9 预压缩，manifest 里记下实际传输量，启动页才不会把 26MB 当下载大小。
+const COMPRESS_EXT = new Set(['.wasm', '.onnx', '.bin'])
+let prevPacked = new Map()
+try {
+  const prev = JSON.parse(await readFile(join(outDir, 'manifest.json'), 'utf8'))
+  prevPacked = new Map(Object.values(prev.files ?? {}).map((entry) => [entry.sha256, entry.packed]))
+} catch {
+  // 第一次同步没有上一版清单，全部现算
+}
+
+function packedSize(buf, ext, sha, label) {
+  if (!COMPRESS_EXT.has(ext)) return buf.byteLength
+  const cached = prevPacked.get(sha)
+  if (Number.isInteger(cached) && cached > 0) return cached
+  const started = Date.now()
+  const out = brotliCompressSync(buf, {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: buf.length },
+  })
+  console.log(
+    `压缩 ${label} ${(buf.byteLength / 2 ** 20).toFixed(2)}MB -> ${(out.byteLength / 2 ** 20).toFixed(2)}MB（${Date.now() - started}ms）`,
+  )
+  return out.byteLength
+}
 
 const files = {}
 const sources = Object.entries(cfg.modelFiles).map(([name, src]) => [name, resolve(modelsDir, src)])
@@ -140,10 +164,11 @@ for (const [name, srcPath] of sources) {
   const raw = await readFile(srcPath)
   // 图鉴源文件按缩进写，便于直接看和 diff；下发的副本压成一行，775 条的缩进要多出 70KB。
   const buf = name === 'equip' ? Buffer.from(JSON.stringify(JSON.parse(raw.toString('utf8')))) : raw
+  const ext = extname(srcPath)
   const sha = sha256(buf)
-  const file = `${name}.${sha.slice(0, 8)}${extname(srcPath)}`
+  const file = `${name}.${sha.slice(0, 8)}${ext}`
   await writeFile(join(outDir, file), buf)
-  files[name] = { file, sha256: sha, bytes: buf.byteLength }
+  files[name] = { file, sha256: sha, bytes: buf.byteLength, packed: packedSize(buf, ext, sha, file) }
   console.log(`${basename(srcPath)} -> ${file}  ${(buf.byteLength / 2 ** 20).toFixed(2)}MB`)
 }
 
@@ -174,6 +199,37 @@ const noVector = records.filter((record) => !embedded.has(record.index))
 if (noVector.length) {
   console.warn(`图鉴里 ${noVector.length} 件没有嵌入向量，相近装备里不会出现：${noVector.map((r) => r.index).join(', ')}`)
 }
+// 烘一张图标要解码底图再编码 WebP，七百多张四十秒；源图与底图没变就复用上次的字节。
+const iconCacheDir = resolve(ROOT, '.tmp/icon-cache')
+await mkdir(iconCacheDir, { recursive: true })
+let iconHits = 0
+
+async function mtimeOf(path) {
+  try {
+    return (await stat(path)).mtimeMs
+  } catch {
+    return 0
+  }
+}
+
+function cacheKey(parts) {
+  return createHash('sha1').update(parts.join(':')).digest('hex')
+}
+
+async function bakeCached(key, produce) {
+  const path = join(iconCacheDir, `${key}.webp`)
+  try {
+    const buf = await readFile(path)
+    iconHits += 1
+    return buf
+  } catch {
+    // 没缓存就现烤，烤完写回缓存
+  }
+  const buf = await produce()
+  await writeFile(path, buf)
+  return buf
+}
+
 const baked = []
 for (const record of drawable) {
   let base
@@ -186,14 +242,18 @@ for (const record of drawable) {
     console.error(`图鉴第 ${record.index} 件「${record.name}」的稀有度 ${record.rarity} 没有对应底图`)
     process.exit(1)
   }
-  const icon = await sharp(join(iconDir, `${cfg.iconPrefix}${record.index}.png`))
-    .resize(cfg.iconSize, cfg.iconSize, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .png()
-    .toBuffer()
-  const out = await sharp(base)
-    .composite([{ input: icon, left: inset, top: inset }])
-    .webp({ quality: 90 })
-    .toBuffer()
+  const src = join(iconDir, `${cfg.iconPrefix}${record.index}.png`)
+  const key = cacheKey([basename(src), await mtimeOf(src), sha256(base), cfg.iconSize, cfg.plateSize, 'icon'])
+  const out = await bakeCached(key, async () => {
+    const icon = await sharp(src)
+      .resize(cfg.iconSize, cfg.iconSize, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer()
+    return sharp(base)
+      .composite([{ input: icon, left: inset, top: inset }])
+      .webp({ quality: 90 })
+      .toBuffer()
+  })
   baked.push([`${cfg.iconPrefix}${record.index}.webp`, out])
   if (baked.length % 100 === 0) console.log(`图标 ${baked.length}/${drawable.length}`)
 }
@@ -202,11 +262,13 @@ for (const record of drawable) {
 for (const [id, texture] of Object.entries(cfg.specialSlots ?? {})) {
   const index = Number(id)
   if (!embedded.has(index)) continue
+  const src = join(textureDir, texture)
+  const key = cacheKey([texture, await mtimeOf(src), cfg.plateSize, 'slot'])
   let out
   try {
-    out = await sharp(join(textureDir, texture)).resize(cfg.plateSize, cfg.plateSize).webp({ quality: 90 }).toBuffer()
+    out = await bakeCached(key, () => sharp(src).resize(cfg.plateSize, cfg.plateSize).webp({ quality: 90 }).toBuffer())
   } catch {
-    fail(`找不到 ${join(textureDir, texture)}：非装备类的图标要用它烤`)
+    fail(`找不到 ${src}：非装备类的图标要用它烤`)
   }
   baked.push([`${cfg.iconPrefix}${index}.webp`, out])
 }
@@ -222,7 +284,9 @@ const iconOut = join(outDir, iconsDir)
 await rm(iconOut, { recursive: true, force: true })
 await mkdir(iconOut, { recursive: true })
 for (const [name, buf] of baked) await writeFile(join(iconOut, name), buf)
-console.log(`图标 ${baked.length} 张 ${(iconBytes / 2 ** 20).toFixed(2)}MB -> ${cfg.output}/${iconsDir}`)
+console.log(
+  `图标 ${baked.length} 张 ${(iconBytes / 2 ** 20).toFixed(2)}MB -> ${cfg.output}/${iconsDir}（缓存命中 ${iconHits}/${baked.length}）`,
+)
 
 const manifest = {
   version: '',
@@ -236,10 +300,18 @@ const manifest = {
   },
 }
 manifest.version = createHash('sha256')
-  .update(Object.entries(files).map(([k, v]) => `${k}:${v.sha256}`).join('|'))
+  .update(Object.entries(files).map(([k, v]) => `${k}:${v.sha256}:${v.packed}`).join('|'))
   .update(`|icons:${iconsDir}`)
   .digest('hex')
   .slice(0, 12)
 
 await writeFile(join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 console.log(`manifest ${manifest.version} -> ${join(cfg.output, 'manifest.json')}`)
+
+// 上一版的模型、旧图标目录、历史上传留下的文件都在这里清掉，目录仍只含这次 manifest 引用的东西。
+const keep = new Set([...Object.values(files).map((entry) => entry.file), iconsDir, 'manifest.json'])
+for (const name of await readdir(outDir)) {
+  if (keep.has(name)) continue
+  await rm(join(outDir, name), { recursive: true, force: true })
+  console.log(`清理 ${name}`)
+}
